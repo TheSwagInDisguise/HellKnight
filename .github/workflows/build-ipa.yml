@@ -64,6 +64,7 @@ jobs:
         with:
           name: HellKnight-ipa
           path: HellKnight.ipa
+          retention-days: 1
 
       - name: Upload build log
         if: always()
@@ -72,8 +73,24 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
+          retention-days: 1
 
+      - name: Check commit is on the default branch (releases are main-only)
+        id: mainline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch || 'main' }}
+        run: |
+          SHA=$(git rev-parse HEAD 2>/dev/null || echo "$GITHUB_SHA")
+          STATUS=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$SHA" --jq .status 2>/dev/null || echo unknown)
+          if [ "$STATUS" = identical ] || [ "$STATUS" = behind ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::$SHA is not on $BASE (compare: $STATUS); not publishing a release."
+          fi
       - name: Publish "latest" release
+        if: steps.mainline.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -149,3 +166,4 @@ jobs:
         with:
           name: screenshots
           path: shots
+          retention-days: 1

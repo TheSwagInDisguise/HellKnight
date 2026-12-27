@@ -417,7 +417,7 @@ def get_surface(name):
             glow = N.mix(1.0, (0, 0, 0, 1), lin(d['glow']))
             if name == 'flame':
                 z = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeTexCoord').outputs['Generated']}).outputs[2]
-                glow = N.mix(N.ramp(z, .05, .8), lin(0xff8a1c), lin(0xd83404))
+                glow = N.mix(N.ramp(z, .05, .8), lin(0xff6c12), lin(0xd83404))
     bump = N('ShaderNodeBump', {'Height': height, 'Strength': d['bump'], 'Distance': .02 if s < 6 else .007}).outputs[0]
     bsdf = N('ShaderNodeBsdfPrincipled', {'Base Color': col, 'Roughness': rough, 'Metallic': metal, 'Normal': bump})
     if glow is not None:

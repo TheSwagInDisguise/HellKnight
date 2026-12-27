@@ -158,6 +158,13 @@ jobs:
             done
           done
           if [ "$V" = 3d ]; then
+            # The simulator is slow enough to trigger the automatic resolution drop; check it still draws properly.
+            xcrun simctl launch "$UDID" com.hellknight.game -shot game1 -renderer 3d -stats 1 -adapt 1
+            sleep 26
+            xcrun simctl io "$UDID" screenshot shots/3d_adapt.png
+            pgrep -x HellKnight > /dev/null && echo "3d adapt: running" || echo "3d adapt: NOT RUNNING"
+            xcrun simctl terminate "$UDID" com.hellknight.game || true
+            sleep 2
             for s in slice boss; do
               xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
               sleep 5

@@ -33,10 +33,11 @@ enum Paint {
     }
 
     static func mix(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
-        var p = [CGFloat](repeating: 0, count: 8)
-        a.getRed(&p[0], green: &p[1], blue: &p[2], alpha: &p[3])
-        b.getRed(&p[4], green: &p[5], blue: &p[6], alpha: &p[7])
-        return UIColor(red: p[0] + (p[4] - p[0]) * t, green: p[1] + (p[5] - p[1]) * t, blue: p[2] + (p[6] - p[2]) * t, alpha: 1)
+        var r0: CGFloat = 0, g0: CGFloat = 0, b0: CGFloat = 0, a0: CGFloat = 0
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        a.getRed(&r0, green: &g0, blue: &b0, alpha: &a0)
+        b.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        return UIColor(red: r0 + (r1 - r0) * t, green: g0 + (g1 - g0) * t, blue: b0 + (b1 - b0) * t, alpha: 1)
     }
 
     static func material(texture: SKTexture?, tint: UIColor, add: Bool) -> UnlitMaterial {

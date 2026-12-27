@@ -168,7 +168,7 @@ final class Stage3D {
                     let e = place("block", at: m, yaw: CGFloat(hash(c, r) % 4) * quarter)
                     fades.append((m, e, 1))
                 case .lava:
-                    fixed("lava", at: m)
+                    fixed("lava", at: m, yaw: CGFloat(hash(c, r) % 4) * quarter)
                     if room.cell(c, r + 1) != .lava { fixed("kerb", at: north) }
                     if room.cell(c, r - 1) != .lava { fixed("kerb", at: south, yaw: .pi) }
                     if room.cell(c + 1, r) != .lava { fixed("kerb", at: east, yaw: -quarter) }
@@ -239,8 +239,8 @@ final class Stage3D {
     }
 
     /// Mirrors a sprite lying flat in the ground plane, children included, every frame.
-    func flat(_ s: SKSpriteNode) {
-        let f = Flat(s, layer: flats.count % 40)
+    func flat(_ s: SKSpriteNode, raise: CGFloat = 0) {
+        let f = Flat(s, layer: flats.count % 40, raise: raise)
         roomRoot.addChild(f.entity)
         flats.append(f)
         for case let c as SKSpriteNode in s.children { flat(c) }
@@ -374,7 +374,8 @@ final class Stage3D {
             a.size = Float(e.spriteScale * e.up.xScale)
             a.drop = Float(min(0, e.up.position.y)) * Ground.scale
             a.move(to: e.position, yaw: e.heading, sharp: false, dt)
-            a.show(alpha: Float(e.alpha), tint: e.sprite)
+            // Bodies stay solid for most of the 2D fade, so you never see through to their insides for long.
+            a.show(alpha: e.alive ? Float(e.alpha) : min(1, Float(e.alpha) * 2.5), tint: e.sprite, plain: !e.alive)
             if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : 0.55, dt) }
         }
         ghosts = ghosts.compactMap { g in

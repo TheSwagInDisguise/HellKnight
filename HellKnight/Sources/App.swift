@@ -8,7 +8,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let w = UIWindow(frame: UIScreen.main.bounds)
-        w.rootViewController = ShotMode.name == "probe3d" ? Probe3DController() : GameViewController()
+        w.rootViewController = GameViewController()
         w.makeKeyAndVisible()
         window = w
         return true

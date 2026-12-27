@@ -85,9 +85,9 @@ final class Flat {
     private let lift: CGFloat
     private(set) var gone = false
 
-    init(_ s: SKSpriteNode, layer: Int) {
+    init(_ s: SKSpriteNode, layer: Int, raise: CGFloat = 0) {
         node = s
-        lift = 1.6 + CGFloat(layer) * 0.05
+        lift = raise + 1.6 + CGFloat(layer) * 0.05
     }
 
     func update(in world: SKNode) {
@@ -206,7 +206,7 @@ enum Kit {
         if let m = e as? ModelEntity, var comp = m.model {
             comp.materials = comp.materials.map { b in
                 guard var p = b as? PhysicallyBasedMaterial else { return b }
-                p.emissiveIntensity = 3.5
+                p.emissiveIntensity = 1.35
                 return p
             }
             m.model = comp

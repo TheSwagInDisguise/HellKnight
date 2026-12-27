@@ -265,7 +265,7 @@ def rubble(seed=18):
 def carpet(n=1):
     m = Mesh(19)
     g = [[v3(-.96 + 1.92 * j / 14, -CELL / 2 + CELL * i / 8, .018 + .006 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
-    m.shell(g, .012, 'redcloth')
+    m.shell(g, .012, 'rug')
     for x in (-.86, .86):
         m.tube([(x, -CELL / 2, .034), (x, CELL / 2, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
     return m

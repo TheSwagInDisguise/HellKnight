@@ -8,8 +8,11 @@ textures are baked from procedural materials. No scans, stock models, AI image o
 |---|---|---|---|
 | knight.usdz | knight.py | 3 | 22 joints, 1K maps |
 | imp.usdz | imp.py | 5 | 26 joints, 1K maps |
-| probe_kit.usdz | cinder.py via export.py | 11, 15, 21-24, 31-34 | Renderer test only |
-| probe_rig.usdz | probe_rig.py | none | Renderer test only |
+| cinder_kit.usdz | cinder.py (`KIT`) | 21-23, 27-28, 35-37, 39, 41, 43-46 and those set in cinder.py | 16 room pieces, one shared 2K atlas |
+| cinder_props.usdz | cinder.py (`PROPS`) | set in cinder.py | 12 props, one shared 1K atlas |
+| knight.anim.json | clips.py | none | 10 clips |
+| imp.anim.json | clips.py | none | 5 clips |
 
 Rebuild: `pip install bpy==5.3.1 usd-core==26.11 pillow numpy` (Python 3.13), then
-`python tools/assetgen/export.py knight imp probe_kit --work /tmp/bake`.
+`python tools/assetgen/export.py knight imp cinder_kit cinder_props --work /tmp/bake`
+and `python tools/assetgen/clips.py HellKnight/Models3D`. Check them with `clipsheet.py` and `kitcheck.py`.

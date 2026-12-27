@@ -302,6 +302,7 @@ SURF = {
     'leather':  dict(a=0x1d130e, b=0x3a261a, r=(.55, .8), m=0, n=26, bump=.5, edge=0x6d4c33, em=0, wear=.6, dirt=.6),
     'cloth':    dict(a=0x121013, b=0x252026, r=(.8, .95), m=0, n=40, bump=.5, edge=0x3f373c, em=0, wear=.4, dirt=.5),
     'redcloth': dict(a=0x4a0709, b=0x961016, r=(.75, .92), m=0, n=36, bump=.5, edge=0xc92a28, em=0, wear=.45, dirt=.6),
+    'rug':      dict(a=0x25070a, b=0x560d12, r=(.85, .97), m=0, n=22, bump=.5, edge=0x7a2a1e, em=0, wear=.5, dirt=.95),
     'bone':     dict(a=0x8a7752, b=0xd9caa2, r=(.45, .7), m=0, n=12, bump=.4, edge=0xf5ebcf, em=0, wear=.5, dirt=.9),
     'horn':     dict(a=0x241b17, b=0x6e5a45, r=(.35, .6), m=0, n=16, bump=.5, edge=0xb59a76, em=0, wear=.5, dirt=.6),
     'impskin':  dict(a=0x4c1510, b=0x932e1e, r=(.42, .65), m=0, n=11, bump=.6, edge=0xe8703c, em=0, wear=.7, dirt=.8),

@@ -130,12 +130,12 @@ final class Actor3D {
     }
 
     /// Mirrors the sprite's alpha and its colour flashes (hit white, windup red).
-    func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false) {
+    func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false, plain: Bool = false) {
         if abs(alpha - lastAlpha) > 0.01 {
             lastAlpha = alpha
             if alpha > 0.985 { entity.components.remove(OpacityComponent.self) } else { entity.components.set(OpacityComponent(opacity: alpha)) }
         }
-        let f = max(pulse ? 5 : 0, Int(min(1, max(0, s.colorBlendFactor)) * 8))
+        let f = plain ? 0 : max(pulse ? 5 : 0, Int(min(1, max(0, s.colorBlendFactor)) * 8))
         guard f != flash else { return }
         flash = f
         if f == 0 {

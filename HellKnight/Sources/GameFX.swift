@@ -23,6 +23,7 @@ extension GameScene {
         s.zPosition = 9
         world.addChild(s)
         stage?.flat(s)
+        stage?.flat(s, raise: 34)     // a second arc at blade height
         s.run(.sequence([
             .group([.fadeOut(withDuration: 0.2), .scale(by: finisher ? 1.15 : 1.06, duration: 0.2)]),
             .removeFromParent(),

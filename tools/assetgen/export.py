@@ -1,7 +1,7 @@
 """Bakes textures and writes game-ready USDZ files.
 
     python export.py <asset ...> --work <dir> [--size 1024]
-Assets: knight, imp, probe_kit
+Assets: knight, imp, cinder_kit, cinder_props
 """
 import argparse, os, sys, time
 from PIL import Image
@@ -47,34 +47,6 @@ def character(mod, name, size, work):
     bind(ob, rig)
     path = os.path.join(OUT, name + '.usdz')
     export_usdz([rig, ob], path)
-    return n, path
-
-
-def probe_kit(size, work):
-    """A few static pieces side by side, enough to judge the materials inside RealityKit."""
-    reset()
-    m = Mesh(1)
-    def put(part, loc):
-        base = len(m.V)
-        for v in part.V:
-            m.V.append(v + np.array(loc)); m.W.append({})
-        for f, mi, s in zip(part.F, part.M, part.S):
-            k = part.mats[mi]
-            if k not in m.mats:
-                m.mats.append(k)
-            m.F.append([base + i for i in f]); m.M.append(m.mats.index(k)); m.S.append(s)
-    for i in range(2):
-        for j in range(2):
-            put(cinder.floor(21 + i + 2 * j), (i * 2.56 - 1.28, j * 2.56 - 1.28, 0))
-    for i, kd in enumerate(('plain', 'arch', 'plain', 'pilaster')):
-        put(cinder.wall(31 + i, kd), (-1.92 + i * CELL, 2.56, 0))
-    put(cinder.pillar(), (1.7, .9, 0)); put(cinder.urn(), (1.7, -.6, 0))
-    ob = m.object('probe_kit')
-    n = tris(ob)
-    files = maps(ob, 'probe_kit', size, work)
-    use_baked(ob, baked_material('probe_kit', files, 3.0))
-    path = os.path.join(OUT, 'probe_kit.usdz')
-    export_usdz([ob], path)
     return n, path
 
 
@@ -127,5 +99,5 @@ if __name__ == '__main__':
     REUSE = a.reuse
     for x in a.assets:
         t = time.time()
-        n, p = kit(KITS[x][0], x, KITS[x][1], a.work) if x in KITS else probe_kit(a.size, a.work) if x == 'probe_kit' else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)
+        n, p = kit(KITS[x][0], x, KITS[x][1], a.work) if x in KITS else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)
         print(f'EXPORTED {x}: {n} tris, {os.path.getsize(p) / 1e6:.2f} MB, {time.time() - t:.0f}s')

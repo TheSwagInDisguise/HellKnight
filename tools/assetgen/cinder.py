@@ -57,7 +57,7 @@ def wall(seed, kind='plain'):
     if kind == 'arch':
         courses(m, -L, L, .40, 1.0, .06, .32)
         # Blind lancet niche with iron bars and an ember glow behind
-        m.quad([v3(-.36, .30, 1.0), v3(.36, .30, 1.0), v3(.36, .30, 2.75), v3(-.36, .30, 2.75)], 'coal')
+        m.stone((-.37, .085, .98), (.37, .20, 2.72), 'coal', .004, 0, cuts=0)
         for s in (-1, 1):
             m.stone((min(s * .36, s * L), .02, 1.0), (max(s * .36, s * L), .32, 1.52), 'basalt', .025, .007)
             m.stone((min(s * .38, s * L), .03, 1.53), (max(s * .38, s * L), .32, 2.08), 'basaltlt', .025, .007)
@@ -65,24 +65,25 @@ def wall(seed, kind='plain'):
                 a0, a1 = math.radians(i * 12.5), math.radians((i + 1) * 12.5)
                 c = v3(-s * .36, 0, 2.08)
                 R = .74
-                p = c + v3(s * R * math.cos((a0 + a1) / 2), .10, R * math.sin((a0 + a1) / 2))
+                p = c + v3(s * R * math.cos((a0 + a1) / 2), .02, R * math.sin((a0 + a1) / 2))
                 q = v3(s * math.cos((a0 + a1) / 2), 0, math.sin((a0 + a1) / 2))
                 t = v3(-q[2], 0, q[0])
                 V = [p + q * u * .085 + t * w * .076 + v3(0, y, 0) for y in (-.10, .2) for u, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 m.add(V, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], 'basaltlt', smooth=False)
-        for s in (-1, 1):       # solid masonry behind the voussoirs
-            g = []
+        for s in (-1, 1):       # spandrels: solid stone from the arch line out to the edge
             for i in range(6):
-                a = math.radians(i * 12)
-                px, pz = -.36 + .76 * math.cos(a), 2.06 + .76 * math.sin(a)
-                g.append([v3(s * max(.0, px), .10, pz), v3(s * L, .10, pz)])
-            m.shell(g, .10, 'basalt')
-        for z0, z1, x in ((2.08, 2.45, .52), (2.45, 2.80, .36)):
+                a0, a1 = math.radians(i * 10), math.radians((i + 1) * 10)
+                x0, x1 = -.36 + .74 * math.cos(a0), max(0, -.36 + .74 * math.cos(a1))
+                z0, z1 = 2.08 + .74 * math.sin(a0), 2.08 + .74 * math.sin(a1)
+                V = [v3(s * x, y, z) for y in (.05, .3) for x, z in ((x0, z0), (L, z0), (L, z1), (x1, z1))]
+                m.add(V, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], 'basalt', smooth=False)
+        for z0, z1, x in ((2.08, 2.45, .46), (2.45, 2.80, .30)):
             for s in (-1, 1):
                 m.stone((min(s * x, s * L), .08, z0), (max(s * x, s * L), .32, z1), 'basalt', .025, .007)
+        m.stone((-.10, -.12, 2.66), (.10, .25, 2.90), 'basaltlt', .025, .004)      # keystone
         for x in (-.24, -.08, .08, .24):
-            m.tube([(x, .16, 1.0), (x, .16, 2.72)], .018, 'iron', seg=6)
-        m.tube([(-.36, .15, 1.5), (.36, .15, 1.5)], .016, 'iron', seg=6)
+            m.tube([(x, .0, 1.0), (x, .0, 2.08 + math.sqrt(.74 ** 2 - (abs(x) + .36) ** 2))], .022, 'iron', seg=6)
+        m.tube([(-.36, -.01, 1.5), (.36, -.01, 1.5)], .020, 'iron', seg=6)
         courses(m, -L, L, 2.80, H - .34, .04, .32, .3)
     elif kind == 'pilaster':
         courses(m, -L, L, .40, H - .34, .08, .32)
@@ -266,7 +267,7 @@ def carpet(n=1):
     g = [[v3(-.96 + 1.92 * j / 14, -CELL / 2 + CELL * i / 8, .018 + .006 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
     m.shell(g, .012, 'redcloth')
     for x in (-.86, .86):
-        m.tube([(x, -CELL / 2, .024), (x, CELL / 2, .024)], .020, 'gold', seg=6, flat=.35, ends=False)
+        m.tube([(x, -CELL / 2, .034), (x, CELL / 2, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
     return m
 
 
@@ -314,10 +315,36 @@ def bars():
 
 
 def lava_cell(seed=43):
-    m = Mesh(seed)
-    n = 6
-    V = [v3(-CELL / 2 + CELL * i / n, -CELL / 2 + CELL * j / n, -.07) for j in range(n + 1) for i in range(n + 1)]
-    m.add(V, [[j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)], 'lava')
+    m = Mesh(seed)      # a slab, not a lone plane: open sheets have no reliable outside, so half get culled
+    m.stone((-CELL / 2, -CELL / 2, -.30), (CELL / 2, CELL / 2, -.07), 'lava', .004, 0, cuts=0)
+    return m
+
+
+def banner():
+    """A torn war banner on an iron rod; hangs on the front of a plain wall."""
+    m = Mesh(49)
+    W, top, bot = .30, 2.72, 1.05
+    g = []
+    for i in range(13):
+        t = i / 12
+        row = []
+        for j in range(9):
+            u = -1 + j / 4
+            z = top + (bot - top) * t
+            if i == 12:
+                z += .26 * (1 - abs(u)) - .05 * (j % 2)      # swallow-tail hem, frayed
+            row.append(v3(u * W * (1 - .05 * t), -.13 - .022 * math.sin(u * 5 + t * 2) * t - .02 * t, z))
+        g.append(row)
+    m.shell(g, .010, 'redcloth')
+    m.tube([(-.40, -.13, top + .01), (.40, -.13, top + .01)], .022, 'iron', seg=8)
+    for s in (-1, 1):
+        m.ball((s * .41, -.13, top + .01), (.036, .036, .036), 'gold', seg=10, rows=6)
+        m.tube([(s * .36, .04, top + .01), (s * .36, -.13, top + .01)], .016, 'iron', seg=6)
+    m.ball((0, -.165, 2.12), (.115, .035, .135), 'bone', seg=14, rows=9)
+    m.ball((0, -.172, 1.985), (.066, .028, .06), 'bone', seg=12, rows=6)
+    for s in (-1, 1):
+        m.ball((s * .046, -.198, 2.12), (.030, .012, .034), 'mortar', seg=8, rows=5)
+        m.tube([(s * .09, -.165, 2.20), (s * .19, -.17, 2.27), (s * .22, -.17, 2.42)], [.028, .020, .004], 'horn', seg=7)
     return m
 
 
@@ -388,6 +415,6 @@ KIT = {
     'door': door, 'block': block, 'pillar': pillar, 'kerb': kerb, 'pitwall': pit_wall, 'ledge': ledge, 'lava': lava_cell,
 }
 PROPS = {
-    'bars': bars, 'sconce': sconce, 'flame': flame, 'brazier': brazier, 'urn': urn, 'candles': candles, 'bones': bones,
+    'bars': bars, 'banner': banner, 'sconce': sconce, 'flame': flame, 'brazier': brazier, 'urn': urn, 'candles': candles, 'bones': bones,
     'rubble': rubble, 'carpet': carpet, 'spikeplate': spike_plate, 'spikes': spikes,
 }

@@ -93,12 +93,12 @@ final class Stage3D {
         for c in Array(roomRoot.children) { c.removeFromParent() }
         for c in Array(actorRoot.children) { c.removeFromParent() }
         actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
-        urns = []; gates = []; spikeSet = []; ghosts = []
+        urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]
         view.environment.background = .color(pal.bg)
         view.environment.lighting.resource = Paint.ambient(depth)
-        view.environment.lighting.intensityExponent = 0
-        sun.light.color = [UIColor(hex: 0xd6d2ff), UIColor(hex: 0xd8ffe0), UIColor(hex: 0xc4c0ff)][min(depth, 2)]
-        sun.light.intensity = 2300
+        view.environment.lighting.intensityExponent = 1.1
+        sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xd8ffe0), UIColor(hex: 0xc4c0ff)][min(depth, 2)]
+        sun.light.intensity = 6200
         fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(0.96, 1.03, 0.94, 1.0), SIMD4(0.97, 0.96, 1.06, 1.05)][min(depth, 2)]
     }
 
@@ -110,6 +110,28 @@ final class Stage3D {
         if scale != 1 { e.scale = SIMD3(repeating: scale) }
         roomRoot.addChild(e)
         return e
+    }
+
+    /// A piece that never moves or fades; joined with its neighbours before the first frame.
+    func fixed(_ piece: String, at g: CGPoint, yaw: CGFloat = 0, height: CGFloat = 0) {
+        let flat = piece.hasPrefix("floor") || piece.hasPrefix("cell") || piece == "lava" || piece == "ledge" || piece == "pitwall"
+        let props = ["sconce", "banner", "spikeplate", "bones", "rubble", "candles", "carpet", "brazier"].contains(piece)
+        let span = Room.cs * 7
+        let key = "\(Int(floor(g.x / span)))|\(Int(floor(g.y / span)))|\(flat)|\(props)"
+        let at = Transform(scale: .one, rotation: Ground.yaw(yaw), translation: Ground.p(g, height)).matrix
+        chunks[key, default: []].append((piece, at))
+    }
+    private var chunks: [String: [(piece: String, at: float4x4)]] = [:]
+
+    private func joinChunks() {
+        guard !chunks.isEmpty else { return }
+        for (k, items) in chunks {
+            guard let m = Kit.merged(items) else { continue }
+            // Floors only receive shadows; drawing them into the shadow map would be wasted work.
+            if k.contains("true|") { m.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+            roomRoot.addChild(m)
+        }
+        chunks = [:]
     }
 
     /// Floor, pits, lava, blocks and outer ledges, straight from the same cells the game collides with.
@@ -125,11 +147,11 @@ final class Stage3D {
                 if cells.allSatisfy({ paved($0.0, $0.1) }) {
                     let h = hash(c, r)
                     let q = room.cellRect(c, r)
-                    place("floor\(h % 3)", at: CGPoint(x: q.maxX, y: q.maxY), yaw: CGFloat(h / 3 % 4) * quarter)
+                    fixed("floor\(h % 3)", at: CGPoint(x: q.maxX, y: q.maxY), yaw: CGFloat(h / 3 % 4) * quarter)
                 } else {
                     for (cc, rr) in cells where paved(cc, rr) {
                         let h = hash(cc, rr)
-                        place("cell\(h % 2)", at: room.center(cc, rr), yaw: CGFloat(h / 2 % 4) * quarter)
+                        fixed("cell\(h % 2)", at: room.center(cc, rr), yaw: CGFloat(h / 2 % 4) * quarter)
                     }
                 }
             }
@@ -146,27 +168,27 @@ final class Stage3D {
                     let e = place("block", at: m, yaw: CGFloat(hash(c, r) % 4) * quarter)
                     fades.append((m, e, 1))
                 case .lava:
-                    place("lava", at: m)
-                    if room.cell(c, r + 1) != .lava { place("kerb", at: north) }
-                    if room.cell(c, r - 1) != .lava { place("kerb", at: south, yaw: .pi) }
-                    if room.cell(c + 1, r) != .lava { place("kerb", at: east, yaw: -quarter) }
-                    if room.cell(c - 1, r) != .lava { place("kerb", at: west, yaw: quarter) }
+                    fixed("lava", at: m)
+                    if room.cell(c, r + 1) != .lava { fixed("kerb", at: north) }
+                    if room.cell(c, r - 1) != .lava { fixed("kerb", at: south, yaw: .pi) }
+                    if room.cell(c + 1, r) != .lava { fixed("kerb", at: east, yaw: -quarter) }
+                    if room.cell(c - 1, r) != .lava { fixed("kerb", at: west, yaw: quarter) }
                 case .pit:
-                    if room.cell(c, r + 1) != .pit { place("pitwall", at: north) }
-                    if room.cell(c + 1, r) != .pit { place("pitwall", at: east, yaw: -quarter) }
+                    if room.cell(c, r + 1) != .pit { fixed("pitwall", at: north) }
+                    if room.cell(c + 1, r) != .pit { fixed("pitwall", at: east, yaw: -quarter) }
                 default:
                     break
                 }
                 if k != .pit {
-                    if room.cell(c, r - 1) == .void { place("ledge", at: south) }
-                    if room.cell(c - 1, r) == .void { place("ledge", at: west, yaw: -quarter) }
+                    if room.cell(c, r - 1) == .void { fixed("ledge", at: south) }
+                    if room.cell(c - 1, r) == .void { fixed("ledge", at: west, yaw: -quarter) }
                 }
             }
         }
     }
 
     func addSpikes(_ s: SpikeTrap) {
-        place("spikeplate", at: s.pos, height: 0.4)
+        fixed("spikeplate", at: s.pos, height: 0.4)
         let e = place("spikes", at: s.pos, height: -45)
         let w = ModelEntity(mesh: .generatePlane(width: 1.2, depth: 1.2), materials: [UnlitMaterial(color: UIColor(hex: 0xff2a1a))])
         w.position = Ground.p(s.pos, 2)
@@ -177,12 +199,14 @@ final class Stage3D {
 
     /// side 0 = back-left wall (max y), 1 = back-right wall (max x).
     func addWall(at mid: CGPoint, side: Int, variant: Int, hash: Int) {
-        let name = variant == 0 ? "wall\(hash % 2)" : (variant == 2 ? "wall3" : "wall2")
-        place(name, at: mid, yaw: side == 0 ? 0 : -.pi / 2)
+        let yaw: CGFloat = side == 0 ? 0 : -.pi / 2
+        // Same meaning as the 2D wall art: 1 banner, 2 furnace grate, 3 skull.
+        fixed(variant == 2 ? "wall2" : (variant == 3 ? "wall3" : "wall\(hash % 2)"), at: mid, yaw: yaw)
+        if variant == 1 { fixed("banner", at: mid, yaw: yaw) }
     }
 
     func addTorch(at p: CGPoint, side: Int) {
-        place("sconce", at: p, yaw: side == 0 ? 0 : -.pi / 2)
+        fixed("sconce", at: p, yaw: side == 0 ? 0 : -.pi / 2)
         let out = side == 0 ? CGPoint(x: 0, y: -12) : CGPoint(x: -12, y: 0)
         addFlame(at: p + out, height: 101, size: 1)
     }
@@ -199,7 +223,7 @@ final class Stage3D {
     }
 
     func addDoor(_ d: Door) {
-        place("door", at: d.position)
+        fixed("door", at: d.position)
         gates.append((d, place("bars", at: d.position), 0))
         for n in [d.frameSprite, d.bars, d.glow] { n.isHidden = true }
         overlay(d.up, height: 0, at: { [weak d] in d?.position ?? .zero }, alive: { [weak d] in d?.parent != nil })
@@ -287,7 +311,9 @@ final class Stage3D {
     func sync(_ game: GameScene, _ dt: CGFloat) {
         let d = Float(dt)
         clock += d
+        joinChunks()
         aim(game)
+        measure(d)
         syncActors(game, d)
         syncLights(game)
         for b in boards { b.update() }
@@ -310,10 +336,32 @@ final class Stage3D {
         syncRoom(game, d)
     }
 
+    /// Live frame rate and memory, for judging the preview on a real phone.
+    private func measure(_ dt: Float) {
+        let now = CACurrentMediaTime()
+        if lastFrame > 0 { worst = max(worst, now - lastFrame) }
+        lastFrame = now
+        frames += 1
+        guard now - since >= 1 else { return }
+        var info = task_vm_info_data_t()
+        var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
+        }
+        let mb = ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+        stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB"
+        since = now
+        frames = 0
+        worst = 0
+    }
+    let stats = UILabel()
+    private var lastFrame = 0.0, since = 0.0, worst = 0.0, frames = 0
+
     private func syncActors(_ game: GameScene, _ dt: Float) {
         if let p = game.player, let a = actors[ObjectIdentifier(p)] {
             a.move(to: p.position, yaw: p.facing, sharp: p.isSwinging || p.dashTime > 0, dt)
-            a.show(alpha: Float(p.alpha * p.body.alpha), tint: p.body)
+            // The sprite blinks see-through while untouchable; a solid model pulses bright instead.
+            a.show(alpha: Float(p.alpha), tint: p.body, pulse: p.body.alpha < 0.9)
             a.pose(p.anim, alias: p.clip3D, dying: p.dying ? 0.9 : nil, dt)
         }
         for (k, a) in actors {
@@ -351,8 +399,8 @@ final class Stage3D {
         for (i, p) in pool.enumerated() {
             if i == 0 {
                 p.light.color = UIColor(hex: 0xffdcb4)
-                p.light.attenuationRadius = 5.5
-                p.light.intensity = 26000
+                p.light.attenuationRadius = 7
+                p.light.intensity = 70000
                 p.position = Ground.p(c + CGPoint(x: -55, y: -55), 150)
                 continue
             }
@@ -363,8 +411,8 @@ final class Stage3D {
             let f = found[i - 1]
             let fade = cut > 0 ? clamp((f.s - cut) / (cut * 0.3), 0, 1) : 1
             p.light.color = f.l.color
-            p.light.attenuationRadius = max(1.5, Float(f.l.radius) * Ground.scale * 1.15)
-            p.light.intensity = Float(f.l.alpha * fade) * 52000 * powf(Float(f.l.radius) / 340, 1.6)
+            p.light.attenuationRadius = max(1.5, Float(f.l.radius) * Ground.scale * 1.7)
+            p.light.intensity = Float(f.l.alpha * fade) * 190000 * powf(Float(f.l.radius) / 340, 1.6)
             p.position = Ground.p(f.l.ground, max(26, f.l.height * Ground.upright)) + f.l.push
         }
     }
@@ -441,5 +489,5 @@ final class Stage3D {
 
 private extension GroundLight {
     /// Wall torches sit on the wall line; pull their light a little into the room.
-    var push: SIMD3<Float> { height >= 95 ? SIMD3(-0.3, 0.1, 0.3) : .zero }
+    var push: SIMD3<Float> { height >= 95 ? SIMD3(-0.5, 0.15, 0.5) : .zero }
 }

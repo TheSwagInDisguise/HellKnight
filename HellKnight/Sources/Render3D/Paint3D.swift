@@ -115,7 +115,9 @@ final class Flat {
         let k = "\(n.texture.map { ObjectIdentifier($0).hashValue } ?? 0)|\(n.color.hash)|\(Int(n.colorBlendFactor * 20))"
         if k != key {
             key = k
-            let tint = n.texture == nil ? n.color.withAlphaComponent(1) : Paint.mix(.white, n.color, n.colorBlendFactor)
+            var tint = n.texture == nil ? n.color.withAlphaComponent(1) : Paint.mix(.white, n.color, n.colorBlendFactor)
+            // Stains and floor markings aren't lights: hold them down to the level of the lit stone.
+            if n.texture != nil && n.blendMode != .add && n.zPosition < 1.5 { tint = Paint.mix(tint, .black, 0.55) }
             entity.model?.materials = [Paint.material(texture: n.texture, tint: tint, add: n.blendMode == .add)]
         }
         let mid = CGPoint(x: (0.5 - n.anchorPoint.x) * n.size.width, y: (0.5 - n.anchorPoint.y) * n.size.height)
@@ -192,10 +194,80 @@ enum Kit {
             let whole = Transform(matrix: e.transformMatrix(relativeTo: nil))
             let c = e.clone(recursive: true)
             c.transform = whole
+            brighten(c)
             pieces[String(e.name.dropFirst(2))] = c
             return
         }
         for c in Array(e.children) { collect(c) }
+    }
+
+    /// USD can't carry an emissive strength, so molten parts get theirs here.
+    private static func brighten(_ e: Entity) {
+        if let m = e as? ModelEntity, var comp = m.model {
+            comp.materials = comp.materials.map { b in
+                guard var p = b as? PhysicallyBasedMaterial else { return b }
+                p.emissiveIntensity = 3.5
+                return p
+            }
+            m.model = comp
+        }
+        for c in e.children { brighten(c) }
+    }
+
+    /// Joins many placed pieces into one mesh, so a chunk of room costs one draw instead of dozens.
+    static func merged(_ items: [(piece: String, at: float4x4)]) -> ModelEntity? {
+        load()
+        var pos: [SIMD3<Float>] = [], nor: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
+        var tan: [SIMD3<Float>] = [], bit: [SIMD3<Float>] = []
+        var mats: [any RealityKit.Material] = []
+        for it in items {
+            guard let p = pieces[it.piece] else { continue }
+            for (m, local) in models(p, p.transform.matrix) {
+                guard let comp = m.model else { continue }
+                if mats.isEmpty { mats = comp.materials }
+                let contents = comp.mesh.contents
+                for inst in contents.instances {
+                    guard let model = contents.models[inst.model] else { continue }
+                    let x = it.at * local * inst.transform
+                    let r = float3x3(SIMD3(x.columns.0.x, x.columns.0.y, x.columns.0.z), SIMD3(x.columns.1.x, x.columns.1.y, x.columns.1.z), SIMD3(x.columns.2.x, x.columns.2.y, x.columns.2.z))
+                    for part in model.parts {
+                        guard let n = part.normals?.elements, let t = part.textureCoordinates?.elements, let ix = part.triangleIndices?.elements else { continue }
+                        let base = UInt32(pos.count), ps = part.positions.elements
+                        guard n.count == ps.count, t.count == ps.count else { continue }
+                        for v in ps { let w = x * SIMD4(v, 1); pos.append(SIMD3(w.x, w.y, w.z)) }
+                        for v in n { nor.append(simd_normalize(r * v)) }
+                        uv.append(contentsOf: t)
+                        if let a = part.tangents?.elements, let b = part.bitangents?.elements, a.count == ps.count, b.count == ps.count {
+                            for v in a { tan.append(r * v) }
+                            for v in b { bit.append(r * v) }
+                        }
+                        for i in ix { idx.append(base + i) }
+                    }
+                }
+            }
+        }
+        guard !pos.isEmpty else { return nil }
+        var part = MeshResource.Part(id: "part", materialIndex: 0)
+        part.positions = MeshBuffers.Positions(pos)
+        part.normals = MeshBuffers.Normals(nor)
+        part.textureCoordinates = MeshBuffers.TextureCoordinates(uv)
+        if tan.count == pos.count {
+            part.tangents = MeshBuffers.Tangents(tan)
+            part.bitangents = MeshBuffers.Tangents(bit)
+        }
+        part.triangleIndices = MeshBuffers.TriangleIndices(idx)
+        var c = MeshResource.Contents()
+        c.models = MeshModelCollection([MeshResource.Model(id: "room", parts: [part])])
+        c.instances = MeshInstanceCollection([MeshResource.Instance(id: "room", model: "room")])
+        guard let mesh = try? MeshResource.generate(from: c) else { return nil }
+        return ModelEntity(mesh: mesh, materials: mats)
+    }
+
+    private static func models(_ e: Entity, _ at: float4x4) -> [(ModelEntity, float4x4)] {
+        var out: [(ModelEntity, float4x4)] = []
+        if let m = e as? ModelEntity, m.model != nil { out.append((m, at)) }
+        for c in e.children { out += models(c, at * c.transform.matrix) }
+        return out
     }
 
     static func piece(_ n: String) -> Entity {

@@ -130,12 +130,12 @@ final class Actor3D {
     }
 
     /// Mirrors the sprite's alpha and its colour flashes (hit white, windup red).
-    func show(alpha: Float, tint s: SKSpriteNode) {
+    func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false) {
         if abs(alpha - lastAlpha) > 0.01 {
             lastAlpha = alpha
             if alpha > 0.985 { entity.components.remove(OpacityComponent.self) } else { entity.components.set(OpacityComponent(opacity: alpha)) }
         }
-        let f = Int(min(1, max(0, s.colorBlendFactor)) * 8)
+        let f = max(pulse ? 5 : 0, Int(min(1, max(0, s.colorBlendFactor)) * 8))
         guard f != flash else { return }
         flash = f
         if f == 0 {
@@ -144,8 +144,8 @@ final class Actor3D {
         }
         model.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
-            p.emissiveColor = .init(color: s.color)
-            p.emissiveIntensity = Float(f) / 8 * 0.45
+            p.emissiveColor = .init(color: s.colorBlendFactor > 0.05 ? s.color : .white)
+            p.emissiveIntensity = Float(f) / 8 * 0.28
             return p
         }
     }

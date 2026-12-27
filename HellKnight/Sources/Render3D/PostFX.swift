@@ -8,8 +8,8 @@ final class PostFX {
         var tint = SIMD4<Float>(1, 1, 1, 1.05)
         var threshold: Float = 0.72
         var bloom: Float = 0.75
-        var vignette: Float = 0.35
-        var contrast: Float = 0.35
+        var vignette: Float = 0.28
+        var contrast: Float = 0.22
     }
 
     var params = Params()

@@ -78,7 +78,7 @@ extension GameScene {
 
     func updateShot(_ dt: CGFloat) {
         shotTimer += dt
-        player.invuln = 1
+        player.invuln = 1.08      // a value where the untouchable blink is in its solid phase
         if shotTimer < 1.6 {
             controls.move = CGPoint(x: -0.2, y: 0.9)
         } else {

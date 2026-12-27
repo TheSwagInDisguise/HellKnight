@@ -40,7 +40,9 @@ extension GameScene {
         case .rest: template = Layouts.rest
         case .altar: template = Layouts.altar
         }
-        room = Room(template: template, type: type, mirror: chance(0.5))
+        // The slice shot always uses the same hall, so 2D and 3D can be compared side by side.
+        let slice = shot == "slice"
+        room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && chance(0.5))
         resetLights()
         stage?.reset(pal, depth: runData.depth)
         drawRoom(pal)
@@ -425,7 +427,7 @@ extension GameScene {
         world.addChild(n)
         if let s = stage {
             if let m = model {
-                s.place(m, at: p, yaw: rnd(0, 6))
+                s.fixed(m, at: p, yaw: rnd(0, 6))
             } else {
                 s.board(sp, at: { p }, alive: { [weak n] in n?.parent != nil })
             }
@@ -455,7 +457,7 @@ extension GameScene {
             c.position = CGPoint(x: room.cellRect(startC, r).minX, y: room.cellRect(startC, r).minY)
             c.zPosition = 0.8
             world.addChild(c)
-            stage?.place("carpet", at: CGPoint(x: c.position.x, y: c.position.y + Room.cs / 2))
+            stage?.fixed("carpet", at: CGPoint(x: c.position.x, y: c.position.y + Room.cs / 2))
             r += 1
         }
         let mid = CGPoint(x: room.bounds.midX, y: room.bounds.midY)

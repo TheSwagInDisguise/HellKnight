@@ -44,6 +44,13 @@ final class PostFX {
         }
     }
 
+    /// GPUs older than Apple2 can't write to sRGB textures from compute, so they get a linear view.
+    private func writable(_ ctx: ARView.PostProcessContext) -> MTLTexture {
+        let t = ctx.targetColorTexture
+        if ctx.device.supportsFamily(.apple2) { return t }
+        return t.makeTextureView(pixelFormat: .bgra8Unorm) ?? t
+    }
+
     private func passthrough(_ ctx: ARView.PostProcessContext) {
         let e = ctx.commandBuffer.makeBlitCommandEncoder()
         e?.copy(from: ctx.sourceColorTexture, to: ctx.targetColorTexture)
@@ -52,7 +59,7 @@ final class PostFX {
 
     private func process(_ ctx: ARView.PostProcessContext) {
         frames += 1
-        let src = ctx.sourceColorTexture, dst = ctx.compatibleTargetTexture ?? ctx.targetColorTexture
+        let src = ctx.sourceColorTexture, dst = writable(ctx)
         guard let bright = bright, let composite = composite, let blur = blur else { return passthrough(ctx) }
         let w = max(1, src.width / 4), h = max(1, src.height / 4)
         if half == nil || half?.width != w || half?.height != h {

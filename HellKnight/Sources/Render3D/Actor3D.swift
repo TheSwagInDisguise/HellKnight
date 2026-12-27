@@ -54,6 +54,7 @@ final class ClipSet {
 final class Actor3D {
     let entity = Entity()
     weak var owner: Enemy?
+    var isPlayer = false
     var size: Float = 1
     var drop: Float = 0
 

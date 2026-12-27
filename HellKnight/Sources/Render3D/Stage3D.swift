@@ -261,6 +261,7 @@ final class Stage3D {
             return
         }
         actorRoot.addChild(a.entity)
+        a.isPlayer = true
         actors[ObjectIdentifier(p)] = a
     }
 
@@ -365,8 +366,8 @@ final class Stage3D {
             a.pose(p.anim, alias: p.clip3D, dying: p.dying ? 0.9 : nil, dt)
         }
         for (k, a) in actors {
-            guard let e = a.owner else { continue }
-            if e.parent == nil {
+            if a.isPlayer { continue }
+            guard let e = a.owner, e.parent != nil else {
                 a.entity.removeFromParent()
                 actors[k] = nil
                 continue

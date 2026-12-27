@@ -4,15 +4,20 @@ Every 3D model, texture and animation in `HellKnight/Models3D` is original work 
 scripts in `tools/assetgen` (Blender 5.3 as a Python module). Geometry is built in code, and
 textures are baked from procedural materials. No scans, stock models, AI image or AI 3D services were used.
 
-| File | Script | Seed | Notes |
-|---|---|---|---|
-| knight.usdz | knight.py | 3 | 22 joints, 1K maps |
-| imp.usdz | imp.py | 5 | 26 joints, 1K maps |
-| cinder_kit.usdz | cinder.py (`KIT`) | 21-23, 27-28, 35-37, 39, 41, 43-46 and those set in cinder.py | 16 room pieces, one shared 2K atlas |
-| cinder_props.usdz | cinder.py (`PROPS`) | set in cinder.py | 12 props, one shared 1K atlas |
-| knight.anim.json | clips.py | none | 10 clips |
-| imp.anim.json | clips.py | none | 5 clips |
+| File | Script | Notes |
+|---|---|---|
+| knight, knight_pike, knight_fists | knight.py | 22 joints, 1K maps; one body, three weapons |
+| imp | imp.py | 26 joints, 1K maps |
+| archer, brute, wisp, priest | foes.py | 1K maps |
+| gorrath, vexis, malphor | bosses.py | 2K maps |
+| cinder_kit, cinder_props | cinder.py, realms.py | room pieces (2K atlas) and props (1K atlas) for the Cinder Halls |
+| ossuary_kit, ossuary_props | realms.py | the same for the Ossuary Wastes |
+| abyss_kit, abyss_props | realms.py | the same for the Abyssal Throne |
+| `*.anim.json` | clips.py (knight, imp), foeclips.py (everyone else) | hand-written key poses |
+| title_art.jpg, AppIcon | keyart.py | rendered from the models above |
+
+Random seeds are fixed inside each script, so a rebuild gives the same shapes.
 
 Rebuild: `pip install bpy==5.3.1 usd-core==26.11 pillow numpy` (Python 3.13), then
-`python tools/assetgen/export.py knight imp cinder_kit cinder_props --work /tmp/bake`
-and `python tools/assetgen/clips.py HellKnight/Models3D`. Check them with `clipsheet.py` and `kitcheck.py`.
+`python tools/assetgen/export.py <names> --work /tmp/bake` with any of the names above,
+and `python tools/assetgen/clips.py HellKnight/Models3D`. Check them with `clipsheet.py`, `kitpreview.py` and `kitcheck.py`.

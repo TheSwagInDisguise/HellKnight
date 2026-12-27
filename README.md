@@ -1,8 +1,10 @@
 # HellKnight
 
-An isometric action roguelike for iOS, written in Swift with SpriteKit. Fight your way out of a burning underworld, one chamber at a time.
+An isometric action roguelike for iOS, written in Swift with RealityKit and SpriteKit. Fight your way out of a burning underworld, one chamber at a time.
 
-The game is drawn in a dark gothic ink-engraving style: bone-white and black linework with hatched shading, and blood-red accents. Each area adds its own glow color. Menus use ornate gilded frames, and boons are offered on tarot-style cards. All art and sound effects are generated in code, so the project has no external assets.
+The world is real-time 3D seen from a fixed angled camera: modelled characters, rooms and lighting in a dark gothic style, with its own stone, fire and glow colour for each area. The fighting itself runs on a flat plane, and the menus and on-screen controls are SpriteKit. All art and sound effects are generated in code, so the project has no external assets.
+
+The original 2D ink-engraving look is still included: tap **Graphics** on the title screen to switch. **Speed readout** next to it shows frame rate, worst frame and memory while you play.
 
 ## Features
 
@@ -52,7 +54,7 @@ Attacks and casts auto-aim at nearby enemies in the direction you're holding. Wi
 
 ## Getting the IPA
 
-Every push also runs the game in the iOS Simulator and saves screenshots as a workflow artifact (Actions → the run → Artifacts → `screenshots`).
+Every push also runs the game in the iOS Simulator and saves screenshots as a workflow artifact (Actions → the run → Artifacts → `screenshots-2d` and `screenshots-3d`).
 
 Every push triggers the **Build IPA** GitHub Action, which runs on a macOS runner. It:
 
@@ -69,9 +71,13 @@ Download `HellKnight.ipa` from the repo's **Releases → latest** page, then sid
 
 Requires iOS 18 or later.
 
-## Character art
+## 3D art
 
-Characters are 2D skeletal rigs drawn in an ink style. They are rendered to animated sprite sheets in `HellKnight/Sprites/` by the generator in `tools/spritegen/`. To regenerate the sheets after changing a rig:
+Models, textures and animations are built by the Blender scripts in `tools/assetgen/` and stored in `HellKnight/Models3D/`. See [ASSETS.md](ASSETS.md) for sources, licences and how to rebuild them.
+
+## 2D art
+
+The 2D characters are skeletal rigs drawn in an ink style. They are rendered to animated sprite sheets in `HellKnight/Sprites/` by the generator in `tools/spritegen/`. To regenerate the sheets after changing a rig:
 
 ```sh
 pip install skia-python numpy pillow

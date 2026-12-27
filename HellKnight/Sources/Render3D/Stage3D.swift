@@ -3,10 +3,15 @@ import SpriteKit
 import UIKit
 
 enum RenderMode {
-    /// The switch on the title screen, or `-renderer 2d|3d` on launch.
+    /// The switch on the title screen, or `-renderer 2d|3d` on launch. 3D unless the player picked 2D.
     static var is3D: Bool {
-        get { UserDefaults.standard.string(forKey: "renderer") == "3d" }
+        get { UserDefaults.standard.string(forKey: "renderer") != "2d" }
         set { UserDefaults.standard.set(newValue ? "3d" : "2d", forKey: "renderer") }
+    }
+    /// Frame rate and memory at the bottom of the screen, for testing on a phone.
+    static var showsStats: Bool {
+        get { UserDefaults.standard.bool(forKey: "stats") }
+        set { UserDefaults.standard.set(newValue, forKey: "stats") }
     }
 }
 
@@ -397,6 +402,7 @@ final class Stage3D {
             p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
         }
         let mb = ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+        stats.isHidden = !RenderMode.showsStats
         stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB"
         ease(Double(frames) / (now - since))
         since = now

@@ -48,40 +48,30 @@ final class TitleScene: BaseScene {
         removeAllChildren()
         let W = size.width
         let H = size.height
+        // Key art rendered from the game's own 3D models; the 2D look keeps its original title.
+        if RenderMode.is3D {
+            let tex = SKTexture(imageNamed: "title_art.jpg")
+            let ts = tex.size()
+            let k = max(W / max(1, ts.width), H / max(1, ts.height))
+            let art = SKSpriteNode(texture: tex, size: CGSize(width: ts.width * k, height: ts.height * k))
+            // Pinned to the top, so the helm is never cropped.
+            art.position = CGPoint(x: 0, y: H / 2 - art.size.height / 2)
+            art.zPosition = -5
+            addChild(art)
+            let shade = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: W * 1.7, height: H * 1.15))
+            shade.color = UIColor(hex: 0x070504)
+            shade.colorBlendFactor = 1
+            shade.position = CGPoint(x: 0, y: -H * 0.42)
+            shade.zPosition = -4
+            addChild(shade)
+        }
         addBackdrop(to: self, glowColor: Ink.blood)
-
-
-        let halo = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: 260, height: 260))
-        halo.color = Ink.blood
-        halo.colorBlendFactor = 1
-        halo.blendMode = .add
-        halo.alpha = 0.45
-        halo.position = CGPoint(x: 0, y: H * 0.17)
-        addChild(halo)
-        // Summoning circle on the "floor" under the knight (flattened, spinning inside).
-        let floorNode = SKNode()
-        floorNode.position = CGPoint(x: 0, y: H * 0.17 - 62)
-        floorNode.yScale = 0.42
-        addChild(floorNode)
-        let sig = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 300, height: 300))
-        sig.color = Ink.blood
-        sig.colorBlendFactor = 1
-        sig.alpha = 0.35
-        floorNode.addChild(sig)
-        sig.run(.repeatForever(.rotate(byAngle: .pi * 2, duration: 40)))
-        let kInfo = Player.sheetInfo(WeaponKind(rawValue: Meta.shared.data.weapon) ?? .blade)
-        let kSheet = SpriteSheet.get(kInfo)
-        let knight = SKSpriteNode(texture: kSheet.frames("idle").first,
-                                  size: CGSize(width: kInfo.frame.width * 1.7, height: kInfo.frame.height * 1.7))
-        knight.run(.repeatForever(.animate(with: kSheet.frames("idle"), timePerFrame: 0.12)))
-        knight.anchorPoint = kInfo.anchor
-        knight.position = CGPoint(x: 0, y: H * 0.17 - 62)
-        knight.zPosition = 1
-        addChild(knight)
-        knight.run(.repeatForever(.sequence([.moveBy(x: 0, y: 6, duration: 1.4), .moveBy(x: 0, y: -6, duration: 1.4)])))
+        if !RenderMode.is3D {
+            addSpriteKnight(H)
+        }
 
         let fs = min(76, W * 0.1)
-        let ty = -H * 0.12
+        let ty = RenderMode.is3D ? -H * 0.17 : -H * 0.12
         let shadow = makeLabel("HELLKNIGHT", size: fs, color: Ink.blood, font: Font.title, kern: fs * 0.18)
         shadow.position = CGPoint(x: 3, y: ty - 3)
         shadow.zPosition = 2
@@ -112,6 +102,46 @@ final class TitleScene: BaseScene {
         mode.zPosition = 60
         mode.position = CGPoint(x: W / 2 - 150, y: -H / 2 + 44)
         addChild(mode)
+        guard RenderMode.is3D else { return }
+        let fps = Button(RenderMode.showsStats ? "Speed readout: on" : "Speed readout: off", size: CGSize(width: 190, height: 34), fontSize: 12) { [weak self] in
+            guard let self = self, !self.leaving else { return }
+            RenderMode.showsStats.toggle()
+            self.build()
+        }
+        fps.zPosition = 60
+        fps.position = CGPoint(x: -W / 2 + 150, y: -H / 2 + 44)
+        addChild(fps)
+    }
+
+    private func addSpriteKnight(_ H: CGFloat) {
+        let halo = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: 260, height: 260))
+        halo.color = Ink.blood
+        halo.colorBlendFactor = 1
+        halo.blendMode = .add
+        halo.alpha = 0.45
+        halo.position = CGPoint(x: 0, y: H * 0.17)
+        addChild(halo)
+        // Summoning circle on the "floor" under the knight (flattened, spinning inside).
+        let floorNode = SKNode()
+        floorNode.position = CGPoint(x: 0, y: H * 0.17 - 62)
+        floorNode.yScale = 0.42
+        addChild(floorNode)
+        let sig = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 300, height: 300))
+        sig.color = Ink.blood
+        sig.colorBlendFactor = 1
+        sig.alpha = 0.35
+        floorNode.addChild(sig)
+        sig.run(.repeatForever(.rotate(byAngle: .pi * 2, duration: 40)))
+        let kInfo = Player.sheetInfo(WeaponKind(rawValue: Meta.shared.data.weapon) ?? .blade)
+        let kSheet = SpriteSheet.get(kInfo)
+        let knight = SKSpriteNode(texture: kSheet.frames("idle").first,
+                                  size: CGSize(width: kInfo.frame.width * 1.7, height: kInfo.frame.height * 1.7))
+        knight.run(.repeatForever(.animate(with: kSheet.frames("idle"), timePerFrame: 0.12)))
+        knight.anchorPoint = kInfo.anchor
+        knight.position = CGPoint(x: 0, y: H * 0.17 - 62)
+        knight.zPosition = 1
+        addChild(knight)
+        knight.run(.repeatForever(.sequence([.moveBy(x: 0, y: 6, duration: 1.4), .moveBy(x: 0, y: -6, duration: 1.4)])))
     }
 
     override func touchDown(_ t: UITouch) {

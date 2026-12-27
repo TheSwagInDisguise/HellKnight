@@ -405,7 +405,17 @@ def knight_sets(K):
     HURL = [(0, dict(PG, off=(-.10, 0, -.08), hips=(-6, -40, 0), chest=(-10, -20, 0), head=(6, 60, 0), rh=(-.26, -.40, 1.66), rd=(1, .05, .06), ru=(0, 0, 1), lh=(.46, .20, 1.44), ld=(.8, 0, .5), **ST)),
             (.05, dict(off=(.18, 0, -.16), hips=(18, 10, 0), chest=(12, 14, 0), head=(-18, -20, 0), rh=(.58, -.14, 1.44), rd=(1, .02, -.08), lh=(-.04, .48, 1.08), cape=(24, 18, 12), _lin=1)),
             (.18, dict(rh=(.54, -.10, 1.30))), (.50, dict(PG))]
-    pike = dict(sword)
+    # The shaft is twice the sword's length: hold it level wherever the sword would point at the floor.
+    def level(keys):
+        out = []
+        for t, k in keys:
+            k = dict(k)
+            if 'rd' in k and k['rd'][2] < 0:
+                k['rd'] = (max(.5, k['rd'][0]), k['rd'][1] * .6, .10)
+                k['ru'] = (-.1, 0, 1)
+            out.append((t, k))
+        return out
+    pike = {n: c if callable(c[2]) else (c[0], c[1], level(c[2])) for n, c in sword.items()}
     pike.update({'idle': (2.0, True, p_idle), 'run': (.62, True, p_run), 'attack1': (.42, False, th((-.34, -.34, 1.14), .34, 1.20, .42)), 'attack2': (.42, False, th((-.36, -.36, .96), .36, 1.32, .42, .18)),
                  'attack3': (.50, False, th((-.42, -.34, 1.26), .46, 1.12, .50, -.05, -.26)), 'spin': (.40, False, PSPIN), 'hurl': (.42, False, HURL)})
     # Doomfists: boxing guard, straight, hook, two-fisted hammer

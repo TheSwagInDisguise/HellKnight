@@ -497,11 +497,13 @@ final class Stage3D {
             let e = Entity()
             if pr.light?.radius ?? 0 > 100 {
                 let r = Float(pr.radius) * Ground.scale
-                e.addChild(ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, 0.75)]))
-                let halo = ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, 0)])
-                halo.scale = [1.7, 1.7, 1.7]
-                halo.components.set(OpacityComponent(opacity: 0.3))
-                e.addChild(halo)
+                // A hot heart in a strongly coloured shell; the shell is the size that hurts.
+                for (size, white, alpha) in [(0.5, 0.7, 1), (1, 0, 0.75), (1.6, 0, 0.25)] as [(Float, CGFloat, Float)] {
+                    let m = ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, white)])
+                    m.scale = SIMD3(repeating: size)
+                    if alpha < 1 { m.components.set(OpacityComponent(opacity: alpha)) }
+                    e.addChild(m)
+                }
                 e.scale = SIMD3(repeating: r)
             } else {
                 e.addChild(Kit.piece(pr.art.texture === Tex.pike() ? "pike" : "arrow"))

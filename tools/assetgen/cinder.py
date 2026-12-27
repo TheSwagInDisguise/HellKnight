@@ -70,6 +70,13 @@ def wall(seed, kind='plain'):
                 t = v3(-q[2], 0, q[0])
                 V = [p + q * u * .085 + t * w * .076 + v3(0, y, 0) for y in (-.10, .2) for u, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
                 m.add(V, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], 'basaltlt', smooth=False)
+        for s in (-1, 1):       # solid masonry behind the voussoirs
+            g = []
+            for i in range(6):
+                a = math.radians(i * 12)
+                px, pz = -.36 + .76 * math.cos(a), 2.06 + .76 * math.sin(a)
+                g.append([v3(s * max(.0, px), .10, pz), v3(s * L, .10, pz)])
+            m.shell(g, .10, 'basalt')
         for z0, z1, x in ((2.08, 2.45, .52), (2.45, 2.80, .36)):
             for s in (-1, 1):
                 m.stone((min(s * x, s * L), .08, z0), (max(s * x, s * L), .32, z1), 'basalt', .025, .007)
@@ -261,3 +268,126 @@ def carpet(n=1):
     for x in (-.86, .86):
         m.tube([(x, -CELL / 2, .024), (x, CELL / 2, .024)], .020, 'gold', seg=6, flat=.35, ends=False)
     return m
+
+
+def door():
+    """A two-cell gothic gateway. Bars are a separate piece so they can rise."""
+    m = Mesh(41)
+    W = CELL
+    for s in (-1, 1):
+        a, b = sorted((s * .62, s * W))
+        m.stone((a, .10, 0), (b, .5, H - .1), 'mortar', .005, 0, cuts=0)
+        m.stone((a, -.10, 0), (b, .3, .30), 'basaltlt', .04, .006)
+        courses(m, a, b, .30, H - .34, .02, .32)
+        p, q = sorted((s * .56, s * .84))
+        for i in range(4):
+            m.stone((p, -.16, .30 + i * .46), (q, .36, .755 + i * .46), 'basaltlt', .035, .007)
+        m.stone((p - .03, -.22, 0), (q + .03, .36, .30), 'basaltlt', .04, .006)
+        c = v3(-s * .56, 0, 2.14)
+        for i in range(6):
+            a0, a1 = math.radians(i * 10), math.radians((i + 1) * 10 - .8)
+            R0, R1 = 1.12, 1.42
+            V = [c + v3(s * R * math.cos(t), y, R * math.sin(t)) for y in (-.16, .36) for R, t in ((R0, a0), (R1, a0), (R1, a1), (R0, a1))]
+            m.add(V, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], 'basaltlt', smooth=False)
+        g = [[v3(s * max(0, -.56 + 1.40 * math.cos(math.radians(k * 11))), .10, 2.14 + 1.40 * math.sin(math.radians(k * 11))), v3(s * W, .10, 2.14 + 1.40 * math.sin(math.radians(k * 11)))] for k in range(6)]
+        m.shell(g, .2, 'basalt')
+    m.stone((-W, -.10, H - .34), (W, .36, H - .22), 'basaltlt', .03, .005, cuts=3)
+    for x in (-.96, -.32, .32, .96):
+        m.stone((x - .31, -.16, H - .22), (x + .31, .40, H - .02), 'basalt', .035, .007)
+    m.ball((0, -.24, 3.08), (.15, .13, .17), 'bone', seg=14, rows=9)
+    m.ball((0, -.31, 2.93), (.09, .08, .08), 'bone', seg=12, rows=6)
+    for s in (-1, 1):
+        m.ball((s * .06, -.355, 3.09), (.040, .022, .042), 'mortar', seg=8, rows=5)
+        m.tube([(s * .11, -.24, 3.18), (s * .26, -.28, 3.24), (s * .34, -.30, 3.42)], [.045, .032, .005], 'horn', seg=9)
+    return m
+
+
+def bars():
+    m = Mesh(42)
+    for i in range(6):
+        x = -.45 + .18 * i
+        m.tube([(x, .10, .02), (x, .10, 2.35 + .45 * (1 - (abs(x) / .5) ** 1.6))], .030, 'iron', seg=7)
+        m.tube([(x, .10, .10), (x, .10, -.02)], [.045, .004], 'iron', seg=7)
+    for z in (.5, 1.2, 1.9):
+        m.stone((-.55, .06, z - .035), (.55, .14, z + .035), 'iron', .012, .002, cuts=0)
+    return m
+
+
+def lava_cell(seed=43):
+    m = Mesh(seed)
+    n = 6
+    V = [v3(-CELL / 2 + CELL * i / n, -CELL / 2 + CELL * j / n, -.07) for j in range(n + 1) for i in range(n + 1)]
+    m.add(V, [[j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i] for j in range(n) for i in range(n)], 'lava')
+    return m
+
+
+def kerb(seed=44):
+    """Broken edging along one cell side: runs along X on y = 0."""
+    m = Mesh(seed)
+    t = -CELL / 2
+    while t < CELL / 2 - .05:
+        w = min(m.rng.uniform(.26, .46), CELL / 2 - t)
+        if CELL / 2 - t - w < .1:
+            w = CELL / 2 - t
+        m.stone((t + .006, -.09, -.25), (t + w - .006, m.rng.uniform(.05, .10), m.rng.uniform(.02, .06)), m.rng.choice(['basalt', 'basaltlt']), .028, .010)
+        t += w
+    return m
+
+
+def pit_wall():
+    """The far inside face of a chasm, dropping away below y = 0 and facing -Y."""
+    m = Mesh(45)
+    L = CELL / 2
+    m.stone((-L, -.02, -2.6), (L, .3, -.02), 'mortar', .005, 0, cuts=0)
+    z = 0
+    for k in range(5):
+        n = 2 + k % 2
+        for i in range(n):
+            a = -L + CELL * i / n
+            m.stone((a + .006, -.05 + m.rng.uniform(-.03, .03), z - .44), (a + CELL / n - .006, .2, z - .012), 'basalt' if k else 'basaltlt', .035, .012)
+        z -= .45
+    return m
+
+
+def ledge():
+    """The outer face of the floor where it ends in the void; faces -Y."""
+    m = Mesh(46)
+    L = CELL / 2
+    for i in range(2):
+        m.stone((-L + i * L + .006, -.05, -.30), (i * L - .006, .25, .01), 'basaltlt', .035, .009)
+    for i in range(3):
+        a = -L + CELL * i / 3
+        m.stone((a + .006, -.01, -.78 - m.rng.uniform(0, .22)), (a + CELL / 3 - .006, .25, -.31), 'basalt', .035, .014)
+    return m
+
+
+def spike_plate():
+    m = Mesh(47)
+    L = CELL / 2
+    m.stone((-L + .02, -L + .02, -.14), (L - .02, L - .02, .012), 'iron', .02, .003, cuts=3)
+    for i in range(3):
+        for j in range(3):
+            m.loft([((-.4 + .4 * i, -.4 + .4 * j, z), (1, 0, 0), (0, 1, 0), r, r) for z, r in ((.0, .09), (.022, .085), (.022, .055), (.013, .05))], 'mortar', seg=10)
+    return m
+
+
+def spikes():
+    m = Mesh(48)
+    for i in range(3):
+        for j in range(3):
+            p = v3(-.4 + .4 * i, -.4 + .4 * j, -.05)
+            h = m.rng.uniform(.62, .80)
+            m.tube([p, p + v3(0, 0, h * .55), p + v3(0, 0, h)], [.050, .036, .003], 'steel', seg=6, smooth=False)
+    return m
+
+
+KIT = {
+    'floor0': lambda: floor(21), 'floor1': lambda: floor(22), 'floor2': lambda: floor(23),
+    'cell0': lambda: floor(27, CELL), 'cell1': lambda: floor(28, CELL),
+    'wall0': lambda: wall(36), 'wall1': lambda: wall(37), 'wall2': lambda: wall(35, 'arch'), 'wall3': lambda: wall(39, 'pilaster'),
+    'door': door, 'block': block, 'pillar': pillar, 'kerb': kerb, 'pitwall': pit_wall, 'ledge': ledge, 'lava': lava_cell,
+}
+PROPS = {
+    'bars': bars, 'sconce': sconce, 'flame': flame, 'brazier': brazier, 'urn': urn, 'candles': candles, 'bones': bones,
+    'rubble': rubble, 'carpet': carpet, 'spikeplate': spike_plate, 'spikes': spikes,
+}

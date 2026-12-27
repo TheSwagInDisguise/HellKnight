@@ -24,6 +24,9 @@ extension GameScene {
         }
     }
 
+    /// The 3D view, when it is the active renderer.
+    var stage: Stage3D? { Stage3D.shared }
+
     /// Clears lights and fog for a new room.
     func resetLights() {
         lightLayer.removeAllChildren()
@@ -34,8 +37,9 @@ extension GameScene {
     }
 
     @discardableResult
-    func makeLight(radius: CGFloat, color: UIColor, alpha: CGFloat) -> SKSpriteNode {
-        let l = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: radius * 2, height: radius * 1.4))
+    func makeLight(radius: CGFloat, color: UIColor, alpha: CGFloat) -> GroundLight {
+        let l = GroundLight(texture: Tex.glow(), size: CGSize(width: radius * 2, height: radius * 1.4))
+        l.radius = radius
         l.color = color
         l.colorBlendFactor = 1
         l.blendMode = .add
@@ -46,9 +50,9 @@ extension GameScene {
 
     /// A light fixed at a ground position, raised by `height`.
     @discardableResult
-    func addLight(at p: CGPoint, height: CGFloat, radius: CGFloat, color: UIColor, alpha: CGFloat, flicker: Bool = false) -> SKSpriteNode {
+    func addLight(at p: CGPoint, height: CGFloat, radius: CGFloat, color: UIColor, alpha: CGFloat, flicker: Bool = false) -> GroundLight {
         let l = makeLight(radius: radius, color: color, alpha: alpha)
-        l.position = screenPoint(p, height: height)
+        l.stand(p, height)
         if flicker {
             let lo = alpha * 0.75
             l.run(.repeatForever(.sequence([
@@ -62,7 +66,7 @@ extension GameScene {
     /// A short burst of light (hits, explosions, casts).
     func flashLight(at p: CGPoint, radius: CGFloat, color: UIColor, alpha: CGFloat = 0.9, duration: CGFloat = 0.25) {
         let l = makeLight(radius: radius, color: color, alpha: alpha)
-        l.position = screenPoint(p, height: 30)
+        l.stand(p, 30)
         l.run(.sequence([.fadeOut(withDuration: TimeInterval(duration)), .removeFromParent()]))
     }
 
@@ -109,10 +113,10 @@ extension GameScene {
         lightBase.position = cam.position
         lightBase.size = CGSize(width: size.width * cam.xScale * 1.5, height: size.height * cam.yScale * 1.5)
         if let p = player, let l = playerLight {
-            l.position = screenPoint(p.position, height: 50)
+            l.stand(p.position, 50)
         }
         if let p = player, let g = playerGhost {
-            g.isHidden = !playerOccluded()
+            g.isHidden = stage != nil || !playerOccluded()
             if !g.isHidden {
                 g.position = screenPoint(p.position) + p.body.position
                 g.texture = p.body.texture
@@ -120,10 +124,19 @@ extension GameScene {
             }
         }
         for pr in projectiles {
-            pr.light?.position = screenPoint(pr.position, height: 26)
+            pr.light?.stand(pr.position, 26)
         }
         for e in enemies {
-            e.light?.position = screenPoint(e.position, height: 40)
+            e.light?.stand(e.position, 40)
         }
+    }
+}
+
+extension GroundLight {
+    /// Moves the light to a ground point: on the 2D light map, and for the 3D view to read.
+    func stand(_ p: CGPoint, _ h: CGFloat) {
+        ground = p
+        height = h
+        position = isoProject(p) + CGPoint(x: 0, y: h)
     }
 }

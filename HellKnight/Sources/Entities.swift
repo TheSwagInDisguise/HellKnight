@@ -30,6 +30,8 @@ final class Player: SKNode {
     var moving = false
     var swingCount = 0
     var dying = false
+    /// 3D clip to use instead of the sprite animation's name (the spin attack has its own).
+    var clip3D: String?
 
     static func sheetInfo(_ w: WeaponKind) -> SheetInfo {
         switch w {
@@ -79,6 +81,7 @@ final class Player: SKNode {
     /// Basic attack: picks the combo animation for this swing.
     func attack(index: Int, count: Int, duration: CGFloat) {
         swingCount += 1
+        clip3D = nil
         let name: String
         if index == count - 1 {
             name = "attack3"
@@ -90,11 +93,13 @@ final class Player: SKNode {
 
     /// Specials and other weapon moves.
     func playSwing(angle a: CGFloat, arcDeg: CGFloat) {
+        clip3D = nil
         setFacing(a)
         anim.once("attack3", duration: 0.42)
     }
 
     func spin() {
+        clip3D = "spin"
         anim.once("attack3", duration: 0.4)
     }
 
@@ -149,7 +154,7 @@ final class Projectile: SKNode {
     var knock: CGFloat = 30
     var dead = false
     var tint: UIColor = .white
-    var light: SKSpriteNode?
+    var light: GroundLight?
     var hitSet = Set<ObjectIdentifier>()
     let up = Billboard()
     let art: SKSpriteNode
@@ -178,9 +183,10 @@ final class Pickup: SKNode {
     var taken = false
     var denyCD: CGFloat = 0
     let radius: CGFloat
-    var light: SKSpriteNode?
+    var light: GroundLight?
 
     var isCoin: Bool { reward == nil }
+    private(set) var up = Billboard()
 
     init(reward: Reward?, coinValue: Int = 0, price: Int = 0, depth: Int = 0, invisible: Bool = false) {
         self.reward = reward
@@ -189,7 +195,7 @@ final class Pickup: SKNode {
         radius = invisible ? 46 : (reward == nil ? 10 : 28)
         super.init()
         if invisible { return }
-        let up = Billboard()
+        up = Billboard()
         if let r = reward {
             let sig = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 110, height: 110))
             sig.color = r.color

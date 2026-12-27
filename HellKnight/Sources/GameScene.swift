@@ -73,8 +73,23 @@ final class GameScene: BaseScene {
         controls.zPosition = 10
         hud.addChild(controls)
         layoutUI()
+        enter3D(view)
         buildRoom()
         hud.fade(to: 0, duration: 0.6) {}
+    }
+
+    /// With the 3D renderer on, the 2D world keeps simulating but is no longer drawn.
+    private func enter3D(_ view: SKView) {
+        guard stage != nil else { return }
+        view.allowsTransparency = true
+        backgroundColor = .clear
+        isoRoot.isHidden = true
+        lightLayer.isHidden = true
+        fogLayer.isHidden = true
+        let em = makeEmbers(area: CGSize(width: size.width * 1.2, height: size.height * 1.2), color: Palette.of(runData.depth).ember, rate: 7)
+        em.zPosition = 600
+        em.advanceSimulationTime(5)
+        cam.addChild(em)
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -113,6 +128,7 @@ final class GameScene: BaseScene {
         var dt = CGFloat(lastTime == 0 ? 1.0 / 60.0 : currentTime - lastTime)
         lastTime = currentTime
         dt = min(max(dt, 0), 1.0 / 30.0)
+        defer { stage?.sync(self, dt) }
         controls.tick(dt)
         updateCamera(dt)
         updateLighting(dt)
@@ -145,6 +161,12 @@ final class GameScene: BaseScene {
         }
     }
 
+    func show3D(_ pk: Pickup) {
+        guard let s = stage else { return }
+        for case let f as SKSpriteNode in pk.children { s.flat(f) }
+        s.overlay(pk.up, height: 0, at: { [weak pk] in pk?.position ?? .zero }, alive: { [weak pk] in pk?.parent != nil })
+    }
+
     /// Draw order for upright objects: things lower on screen are drawn in front.
     func depthZ(_ p: CGPoint) -> CGFloat { 10 + (8000 - (p.x + p.y)) * 0.0005 }
 
@@ -153,7 +175,8 @@ final class GameScene: BaseScene {
 
     /// Scene-space (screen) position of a ground point, raised by `height`.
     func screenPoint(_ p: CGPoint, height: CGFloat = 0) -> CGPoint {
-        isoProject(p) + CGPoint(x: 0, y: height)
+        if let s = stage { return s.project(p, height * Ground.upright) }
+        return isoProject(p) + CGPoint(x: 0, y: height)
     }
 
     // MARK: Camera

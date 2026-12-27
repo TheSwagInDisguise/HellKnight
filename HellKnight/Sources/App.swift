@@ -17,25 +17,43 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class GameViewController: UIViewController {
     private var presented = false
+    private let skView = SKView()
 
     override func loadView() {
-        view = SKView(frame: UIScreen.main.bounds)
+        view = UIView(frame: UIScreen.main.bounds)
+        view.backgroundColor = .black
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        guard let skView = view as? SKView else { return }
+        view.addSubview(skView)
+        skView.frame = view.bounds
+        skView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        apply3D()
         skView.isMultipleTouchEnabled = true
         skView.ignoresSiblingOrder = true
         // 120 Hz on ProMotion displays; game logic is time-based so it runs the same at any rate.
         skView.preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
-        skView.backgroundColor = .black
+        skView.backgroundColor = .clear
         Audio.shared.start()
+    }
+
+    /// Puts the 3D view beneath the HUD, or takes it away again. Called at launch and from the title screen.
+    func apply3D() {
+        if RenderMode.is3D, Stage3D.shared == nil {
+            let s = Stage3D(frame: view.bounds)
+            view.insertSubview(s.view, belowSubview: skView)
+            Stage3D.shared = s
+        } else if !RenderMode.is3D, let s = Stage3D.shared {
+            s.view.removeFromSuperview()
+            Stage3D.shared = nil
+        }
+        skView.allowsTransparency = Stage3D.shared != nil
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let skView = view as? SKView, !presented, skView.bounds.width > 0 else { return }
+        guard !presented, skView.bounds.width > 0 else { return }
         presented = true
         let scene = ShotMode.initialScene(size: skView.bounds.size) ?? TitleScene(size: skView.bounds.size)
         scene.scaleMode = .resizeFill
@@ -44,7 +62,7 @@ final class GameViewController: UIViewController {
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        if let skView = view as? SKView, let scene = skView.scene as? BaseScene {
+        if let scene = skView.scene as? BaseScene {
             scene.relayout()
         }
     }

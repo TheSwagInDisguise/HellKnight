@@ -1,8 +1,8 @@
 """Pose authoring: two-bone IK in model space, so clips are written as hand/foot/blade targets."""
 import math
 import numpy as np
-from mathutils import Quaternion, Vector, Matrix
 from lib import v3, unit
+from mathutils import Quaternion, Vector, Matrix
 
 
 def rot(ax, deg):

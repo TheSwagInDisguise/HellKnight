@@ -132,13 +132,30 @@ jobs:
           APP=simbuild/Build/Products/Debug-iphonesimulator/HellKnight.app
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
-          for s in probe3d title sanctum vows game boon game1 game2 boss rest altar; do
+          for s in probe3d title sanctum vows game slice boon game1 game2 boss rest altar; do
             xcrun simctl launch "$UDID" com.hellknight.game -shot "$s"
             sleep 10
             xcrun simctl io "$UDID" screenshot "shots/$s.png"
             xcrun simctl terminate "$UDID" com.hellknight.game || true
             sleep 2
           done
+          # The same rooms through the 3D renderer, then a short clip of the vertical slice.
+          for s in slice game boss rest game1; do
+            xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
+            sleep 14
+            xcrun simctl io "$UDID" screenshot "shots/3d_$s.png"
+            pgrep -x HellKnight > /dev/null && echo "3d $s: running" || echo "3d $s: NOT RUNNING"
+            xcrun simctl terminate "$UDID" com.hellknight.game || true
+            sleep 2
+          done
+          xcrun simctl launch "$UDID" com.hellknight.game -shot slice -renderer 3d
+          sleep 5
+          xcrun simctl io "$UDID" recordVideo --codec=h264 shots/slice3d.mp4 &
+          REC=$!
+          sleep 15
+          kill -INT $REC; wait $REC || true
+          xcrun simctl terminate "$UDID" com.hellknight.game || true
+          for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/; done
           for f in shots/*.png; do
             w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
             h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')

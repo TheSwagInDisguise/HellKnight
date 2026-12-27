@@ -2,7 +2,8 @@ import SpriteKit
 import UIKit
 
 /// Deterministic scenes for automated simulator screenshots.
-/// Launch with `-shot <name>` (title, sanctum, game, game1, game2, boon, boss).
+/// Launch with `-shot <name>` (title, sanctum, game, slice, game1, game2, boon, boss);
+/// add `-renderer 3d` for the 3D view.
 enum ShotMode {
     static let name: String? = UserDefaults.standard.string(forKey: "shot")
 
@@ -61,6 +62,7 @@ extension GameScene {
         let c = CGPoint(x: b.midX, y: b.midY)
         var kinds: [EnemyKind] = [.imp, .imp, .archer, .brute, .wisp]
         if runData.depth >= 1 { kinds.append(.priest) }
+        if shot == "slice" { kinds = [.imp, .imp, .imp, .imp, .imp] }
         for (i, k) in kinds.enumerated() {
             let a = CGFloat(i) / CGFloat(kinds.count) * 2 * .pi + 0.4
             finishSpawn(k, at: room.resolve(c + CGPoint(angle: a, length: rnd(170, 280)), 40))

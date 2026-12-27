@@ -78,6 +78,47 @@ def probe_kit(size, work):
     return n, path
 
 
+def kit(parts, name, size, work):
+    """Bakes many pieces into one shared atlas and exports them as separately named meshes."""
+    reset()
+    obs = []
+    for i, (k, make) in enumerate(parts.items()):
+        o = make().object(k)
+        o.location = (i % 6 * 12, i // 6 * 12, 0)      # far apart so nothing occludes its neighbour
+        o['piece'] = i
+        a = o.data.attributes.new('piece', 'INT', 'FACE')
+        a.data.foreach_set('value', [i] * len(o.data.polygons))
+        obs.append(o)
+    n = sum(tris(o) for o in obs)
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    bpy.ops.object.join()
+    ob = bpy.context.object
+    files = maps(ob, name, size, work)
+    use_baked(ob, baked_material(name, files, 3.0))
+    out = []
+    for i, k in enumerate(parts):
+        c = ob.copy(); c.data = ob.data.copy(); bpy.context.collection.objects.link(c)
+        bm = bmesh.new(); bm.from_mesh(c.data)
+        lay = bm.faces.layers.int['piece']
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] != i], context='FACES')
+        bmesh.ops.translate(bm, verts=bm.verts, vec=(-(i % 6 * 12), -(i // 6 * 12), 0))
+        bm.to_mesh(c.data); bm.free()
+        c.name = c.data.name = 'p_' + k
+        c.location = (0, 0, 0)
+        out.append(c)
+        print('  ', k, tris(c))
+    path = os.path.join(OUT, name + '.usdz')
+    export_usdz(out, path)
+    return n, path
+
+
+KITS = {'cinder_kit': (cinder.KIT, 2048), 'cinder_props': (cinder.PROPS, 1024)}
+
+
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('assets', nargs='+'); a.add_argument('--work', required=True); a.add_argument('--size', type=int, default=1024)
@@ -86,5 +127,5 @@ if __name__ == '__main__':
     REUSE = a.reuse
     for x in a.assets:
         t = time.time()
-        n, p = probe_kit(a.size, a.work) if x == 'probe_kit' else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)
+        n, p = kit(KITS[x][0], x, KITS[x][1], a.work) if x in KITS else probe_kit(a.size, a.work) if x == 'probe_kit' else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)
         print(f'EXPORTED {x}: {n} tris, {os.path.getsize(p) / 1e6:.2f} MB, {time.time() - t:.0f}s')

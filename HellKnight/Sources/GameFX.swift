@@ -22,6 +22,7 @@ extension GameScene {
         s.alpha = finisher ? 1 : 0.85
         s.zPosition = 9
         world.addChild(s)
+        stage?.flat(s)
         s.run(.sequence([
             .group([.fadeOut(withDuration: 0.2), .scale(by: finisher ? 1.15 : 1.06, duration: 0.2)]),
             .removeFromParent(),
@@ -30,7 +31,7 @@ extension GameScene {
 
     func burst(at p: CGPoint, color: UIColor, count: Int, speed: CGFloat, size: CGFloat = 7, life: CGFloat = 0.4) {
         let tex = Tex.spark()
-        let base = isoProject(p)
+        let base = screenPoint(p)
         for _ in 0..<count {
             let s = SKSpriteNode(texture: tex, size: CGSize(width: size, height: size))
             s.color = color
@@ -68,6 +69,7 @@ extension GameScene {
         s.zPosition = 1.3
         s.setScale(0.6)
         world.addChild(s)
+        stage?.flat(s)
         s.run(.sequence([
             .scale(to: 1, duration: 0.08),
             .wait(forDuration: TimeInterval(fade * 0.6)),
@@ -85,6 +87,7 @@ extension GameScene {
         r.zPosition = 8
         r.setScale(0.2)
         world.addChild(r)
+        stage?.flat(r)
         let grow = SKAction.scale(to: 1.05, duration: 0.26)
         grow.timingMode = .easeOut
         r.run(.sequence([.group([grow, .fadeOut(withDuration: 0.32)]), .removeFromParent()]))
@@ -149,6 +152,7 @@ extension GameScene {
             n.addChild(edge)
         }
         world.addChild(n)
+        stage?.flat(n)
         fill.run(.scaleX(to: 1, duration: TimeInterval(duration)))
         n.run(.sequence([.wait(forDuration: TimeInterval(duration)), .fadeOut(withDuration: 0.1), .removeFromParent()]))
         return n
@@ -164,6 +168,7 @@ extension GameScene {
         inner.setScale(0.05)
         inner.zPosition = 0.1
         o.addChild(inner)
+        stage?.flat(o)
         o.run(.sequence([
             .fadeIn(withDuration: 0.1),
             .wait(forDuration: TimeInterval(max(0, duration - 0.1))),
@@ -205,6 +210,10 @@ extension GameScene {
 
     func afterimage() {
         guard let p = player else { return }
+        if let s = stage {
+            s.afterimage(of: p, color: runData.slots[.dash]?.patron.color ?? Ink.bone)
+            return
+        }
         let n = SKNode()
         n.position = p.position
         n.zPosition = p.zPosition - 0.01

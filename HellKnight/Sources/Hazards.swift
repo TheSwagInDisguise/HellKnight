@@ -87,6 +87,7 @@ extension GameScene {
                 c.zPosition = 4
                 world.addChild(c)
                 pickups.append(c)
+                show3D(c)
             }
         }
         u.run(.sequence([.group([.fadeOut(withDuration: 0.2), .scale(to: 1.2, duration: 0.2)]), .removeFromParent()]))

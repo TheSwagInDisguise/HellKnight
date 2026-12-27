@@ -30,7 +30,7 @@ extension GameScene {
         spikeClock = 0
 
         let pal = Palette.of(runData.depth)
-        backgroundColor = pal.bg
+        backgroundColor = stage == nil ? pal.bg : .clear
         let type = runData.roomType
         let template: [String]
         switch type {
@@ -42,7 +42,10 @@ extension GameScene {
         }
         room = Room(template: template, type: type, mirror: chance(0.5))
         resetLights()
+        stage?.reset(pal, depth: runData.depth)
         drawRoom(pal)
+        stage?.buildFloor(room, hash: cellHash)
+        if let s = stage { spikes.forEach(s.addSpikes) }
 
         let p = Player(weapon: runData.weapon)
         p.dashCharges = runData.maxDash
@@ -51,6 +54,7 @@ extension GameScene {
         p.zPosition = depthZ(p.position)
         world.addChild(p)
         player = p
+        stage?.addPlayer(p)
         camBase = clampCam(isoProject(p.position))
         cam.position = camBase
         let ghost = SKSpriteNode(texture: p.body.texture, size: p.body.size)
@@ -293,7 +297,8 @@ extension GameScene {
         world.addChild(n)
     }
 
-    func addTorch(at p: CGPoint, color: UIColor) {
+    func addTorch(at p: CGPoint, color: UIColor, side: Int) {
+        stage?.addTorch(at: p, side: side)
         let n = SKNode()
         n.position = p
         n.zPosition = 2.95
@@ -366,6 +371,7 @@ extension GameScene {
             door.position = CGPoint(x: room.cellRect(c, topRow).maxX, y: room.bounds.maxY)
             door.zPosition = 2.9
             world.addChild(door)
+            stage?.addDoor(door)
             doors.append(door)
         }
 
@@ -379,8 +385,9 @@ extension GameScene {
                     let h = cellHash(c, r) % 6
                     let v = h == 0 ? 1 : (h == 1 ? 3 : (h == 2 ? 2 : 0))
                     addWallSegment(at: CGPoint(x: rect.midX, y: rect.maxY), texture: Tex.wallSeg(d, side: 0, v, len: Room.cs), len: Room.cs)
+                    stage?.addWall(at: CGPoint(x: rect.midX, y: rect.maxY), side: 0, variant: v, hash: cellHash(c, r))
                     if c % 3 == 1 && v == 0 {
-                        addTorch(at: CGPoint(x: rect.midX, y: rect.maxY), color: pal.accent)
+                        addTorch(at: CGPoint(x: rect.midX, y: rect.maxY), color: pal.accent, side: 0)
                         torchCount += 1
                     }
                 }
@@ -388,8 +395,9 @@ extension GameScene {
                     let h = cellHash(c + 7, r) % 6
                     let v = h == 0 ? 1 : (h == 1 ? 3 : (h == 2 ? 2 : 0))
                     addWallSegment(at: CGPoint(x: rect.maxX, y: rect.midY), texture: Tex.wallSeg(d, side: 1, v, len: Room.cs), len: Room.cs)
+                    stage?.addWall(at: CGPoint(x: rect.maxX, y: rect.midY), side: 1, variant: v, hash: cellHash(c + 7, r))
                     if r % 3 == 1 && v == 0 {
-                        addTorch(at: CGPoint(x: rect.maxX, y: rect.midY), color: pal.accent)
+                        addTorch(at: CGPoint(x: rect.maxX, y: rect.midY), color: pal.accent, side: 1)
                         torchCount += 1
                     }
                 }
@@ -401,7 +409,7 @@ extension GameScene {
 
     /// Adds an upright prop (billboard) with a ground shadow.
     @discardableResult
-    private func addProp(_ tex: SKTexture, size: CGSize, at p: CGPoint, anchorY: CGFloat = 0.06) -> SKNode {
+    private func addProp(_ tex: SKTexture, size: CGSize, at p: CGPoint, anchorY: CGFloat = 0.06, model: String? = nil) -> SKNode {
         let n = SKNode()
         n.position = p
         n.zPosition = depthZ(p)
@@ -415,11 +423,19 @@ extension GameScene {
         up.addChild(sp)
         n.addChild(up)
         world.addChild(n)
+        if let s = stage {
+            if let m = model {
+                s.place(m, at: p, yaw: rnd(0, 6))
+            } else {
+                s.board(sp, at: { p }, alive: { [weak n] in n?.parent != nil })
+            }
+        }
         return n
     }
 
     private func addFlames(at p: CGPoint, height: CGFloat, size: CGSize) {
         let fl = SKSpriteNode(texture: Tex.flame(), size: size)
+        fl.isHidden = stage != nil
         fl.blendMode = .add
         fl.position = screenPoint(p, height: height)
         fl.run(.repeatForever(.sequence([.scaleY(to: 1.2, duration: 0.11), .scaleY(to: 0.9, duration: 0.13)])))
@@ -439,6 +455,7 @@ extension GameScene {
             c.position = CGPoint(x: room.cellRect(startC, r).minX, y: room.cellRect(startC, r).minY)
             c.zPosition = 0.8
             world.addChild(c)
+            stage?.place("carpet", at: CGPoint(x: c.position.x, y: c.position.y + Room.cs / 2))
             r += 1
         }
         let mid = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
@@ -451,6 +468,7 @@ extension GameScene {
             rune.zPosition = 0.9
             rune.run(.repeatForever(.rotate(byAngle: .pi * 2, duration: 60)))
             world.addChild(rune)
+            stage?.flat(rune)
         }
 
         for m in room.marks {
@@ -459,10 +477,11 @@ extension GameScene {
             case "P":
                 let pl = Pillar(pos: p, r: 26, blocksShots: true)
                 room.pillars.append(pl)
-                addProp(Tex.pillar(d), size: CGSize(width: 50, height: 50 * 2.15))
+                if let s = stage { s.addPillar(at: p) } else { addProp(Tex.pillar(d), size: CGSize(width: 50, height: 50 * 2.15)) }
             case "B":
                 room.pillars.append(Pillar(pos: p, r: 20, blocksShots: false))
-                addProp(Tex.brazier(), size: CGSize(width: 56, height: 72), at: p)
+                addProp(Tex.brazier(), size: CGSize(width: 56, height: 72), at: p, model: "brazier")
+                stage?.addFlame(at: p, height: 57, size: 2)
                 addFlames(at: p, height: 78, size: CGSize(width: 36, height: 54))
                 addLight(at: p, height: 80, radius: 420, color: warm, alpha: 0.9, flicker: true)
             case "u":
@@ -479,6 +498,7 @@ extension GameScene {
                 u.addChild(up)
                 world.addChild(u)
                 breakables.append(u)
+                stage?.addUrn(u)
                 room.pillars.append(Pillar(pos: p, r: 14, blocksShots: false))
             case "F":
                 room.pillars.append(Pillar(pos: p, r: 44, blocksShots: false))
@@ -495,7 +515,7 @@ extension GameScene {
                     }
                 }
             case "c":
-                addProp(Tex.candles(), size: CGSize(width: 50, height: 44), at: p)
+                addProp(Tex.candles(), size: CGSize(width: 50, height: 44), at: p, model: "candles")
                 for k in 0..<3 {
                     addFlames(at: p, height: 0, size: CGSize(width: 8, height: 13))
                     if let fl = topLayer.children.last {
@@ -505,9 +525,9 @@ extension GameScene {
                 addLight(at: p, height: 30, radius: 230, color: warm, alpha: 0.75, flicker: true)
             case "x":
                 if chance(0.5) {
-                    addProp(Tex.bones(), size: CGSize(width: 64, height: 37), at: p, anchorY: 0.2)
+                    addProp(Tex.bones(), size: CGSize(width: 64, height: 37), at: p, anchorY: 0.2, model: "bones")
                 } else {
-                    addProp(Tex.rubble(d), size: CGSize(width: 60, height: 34), at: p, anchorY: 0.2)
+                    addProp(Tex.rubble(d), size: CGSize(width: 60, height: 34), at: p, anchorY: 0.2, model: "rubble")
                 }
             default:
                 break
@@ -609,6 +629,7 @@ extension GameScene {
             pk.zPosition = depthZ(pk.position)
             world.addChild(pk)
             pickups.append(pk)
+            show3D(pk)
             pk.light = addLight(at: pk.position, height: 60, radius: 240, color: it.0.color, alpha: 0.6)
         }
     }
@@ -620,6 +641,7 @@ extension GameScene {
         pk.position = room.center(m.c, m.r) + CGPoint(x: -30, y: -30)
         world.addChild(pk)
         pickups.append(pk)
+        show3D(pk)
     }
 
     // MARK: - Waves & spawning
@@ -682,6 +704,7 @@ extension GameScene {
         ring.alpha = 0.5
         ring.zPosition = -0.1
         portal.addChild(ring)
+        stage?.flat(portal)
         let delay: TimeInterval = k == .boss ? 1.0 : 0.75
         portal.run(.sequence([
             .scale(to: 1, duration: delay),
@@ -720,6 +743,7 @@ extension GameScene {
         e.alpha = 0
         e.run(.fadeIn(withDuration: 0.15))
         world.addChild(e)
+        stage?.addEnemy(e)
         enemies.append(e)
         if k == .wisp {
             e.light = makeLight(radius: 200, color: e.deathColor, alpha: 0.75)
@@ -772,6 +796,7 @@ extension GameScene {
         pk.zPosition = depthZ(p)
         world.addChild(pk)
         pickups.append(pk)
+        show3D(pk)
         pk.light = addLight(at: pk.position, height: 50, radius: 300, color: r.color, alpha: 0.8, flicker: true)
         pk.setScale(0)
         pk.run(.scale(to: 1, duration: 0.3))

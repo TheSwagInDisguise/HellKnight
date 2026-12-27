@@ -388,7 +388,7 @@ def get_surface(name):
         col = N.mix(N.math('MULTIPLY', crack, .85), col, lin(0x0b0807))
         height = N.math('SUBTRACT', height, N.math('MULTIPLY', crack, .8))
     # Grime gathers in cavities, edges get rubbed bright: this is the shared look.
-    ao = N('ShaderNodeAmbientOcclusion', {'Distance': .09}, samples=8, only_local=True).outputs['AO']
+    ao = N('ShaderNodeAmbientOcclusion', {'Distance': .09}, samples=5, only_local=True).outputs['AO']
     cav = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(ao, .35, .95)), d.get('dirt', .5))
     grime = N.mix(.82, col, lin(0x0c0706))
     col = N.mix(cav, col, grime)
@@ -444,7 +444,7 @@ def unwrap(ob, size):
         bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
+def bake(ob, name, size, outdir, ao_dist=.35, samples=8, glow=True):
     """UV-unwraps and bakes albedo / normal / roughness / metallic / AO (+ emissive) for one object."""
     sc = bpy.context.scene
     os.makedirs(outdir, exist_ok=True)
@@ -476,7 +476,7 @@ def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
                     x = float(src or 0)
                     e.default_value = (x, x, x, 1)
                 t.links.new(k['emit'].outputs[0], k['out'].inputs['Surface'])
-        sc.cycles.samples = samples if ch != 'ao' else 24
+        sc.cycles.samples = samples if ch != 'ao' else 4
         bpy.ops.object.bake(type={'normal': 'NORMAL', 'ao': 'AO'}.get(ch, 'EMIT'))
         p = os.path.join(outdir, f'{name}_{ch}.png')
         im.filepath_raw = p

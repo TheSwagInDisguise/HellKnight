@@ -31,11 +31,13 @@ class Enemy: SKNode {
     var timer: CGFloat = 0
     var showsBar = true
     var deathColor = UIColor(hex: 0xff5030)
-    var light: SKSpriteNode?
+    var light: GroundLight?
     var bobPhase = CGFloat.random(in: 0...6)
     var spriteScale: CGFloat = 1
     var lastPos = CGPoint.zero
     var animator: Animator?
+    /// True ground-plane facing, for the 3D view (sprites only flip).
+    var heading: CGFloat = -.pi * 0.75
     /// Looping animation that replaces idle/run while set (e.g. charging, casting).
     var loopOverride: String?
     var walkPhase = CGFloat.random(in: 0...6)
@@ -196,6 +198,7 @@ class Enemy: SKNode {
 
     /// Flips the sprite to face a ground-plane direction as seen on screen.
     func face(_ d: CGPoint) {
+        if d.length > 0.01 { heading = d.angle }
         let sx = d.x - d.y
         if abs(sx) > 0.05 {
             let s = abs(sprite.xScale)

@@ -146,6 +146,7 @@ extension GameScene {
             s.blendMode = .add
             s.zPosition = 40
             world.addChild(s)
+            stage?.flat(s)
             s.run(.sequence([.group([.rotate(byAngle: .pi * 2, duration: 0.28), .fadeOut(withDuration: 0.3)]), .removeFromParent()]))
             let hits = arcHit(origin: p.position, angle: 0, range: range, arc: .pi * 2, damage: w.specialDamage, knock: 130, slot: .special)
             flashLight(at: p.position, radius: 320, color: col, alpha: 0.7, duration: 0.3)
@@ -333,6 +334,7 @@ extension GameScene {
                 c.zPosition = 4
                 world.addChild(c)
                 pickups.append(c)
+                show3D(c)
             }
             if runData.has(.bloodPact) { healPlayer(2 * runData.pm(.bloodPact), quiet: true) }
             if runData.hasRelic(.bloodstone) { healPlayer(2, quiet: true) }
@@ -373,6 +375,7 @@ extension GameScene {
         g.zPosition = 44
         g.setScale(0.4)
         world.addChild(g)
+        stage?.flat(g)
         g.run(.sequence([.group([.scale(to: 1, duration: 0.12), .fadeOut(withDuration: 0.35)]), .removeFromParent()]))
         shockwave(at: p, radius: radius, color: color)
         burst(at: p, color: color, count: 16, speed: radius * 3)
@@ -497,7 +500,7 @@ extension GameScene {
         pr.art.zRotation = screenAngle(vel.angle)
         pr.zPosition = depthZ(p) + 0.5
         pr.light = makeLight(radius: color == nil ? 90 : 170, color: color ?? Ink.bone, alpha: color == nil ? 0.35 : 0.85)
-        pr.light?.position = screenPoint(p, height: 26)
+        pr.light?.stand(p, 26)
         world.addChild(pr)
         projectiles.append(pr)
         return pr

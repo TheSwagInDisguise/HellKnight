@@ -1,0 +1,445 @@
+import RealityKit
+import SpriteKit
+import UIKit
+
+enum RenderMode {
+    /// `-renderer 3d` on launch, or the switch on the title screen. 2D stays the default until 3D is approved.
+    static var is3D: Bool {
+        get { UserDefaults.standard.string(forKey: "renderer") == "3d" }
+        set { UserDefaults.standard.set(newValue ? "3d" : "2d", forKey: "renderer") }
+    }
+}
+
+/// A light-map sprite that also knows where it stands on the ground, so the 3D view can light from it.
+final class GroundLight: SKSpriteNode {
+    var ground = CGPoint.zero
+    var height: CGFloat = 40
+    var radius: CGFloat = 100
+}
+
+/// Ground plane (x, y) + height -> RealityKit (x, up, -y). The one place the two spaces meet.
+enum Ground {
+    static let scale: Float = 0.02
+    /// Uprights look 13% shorter from 30 degrees; 2D heights were drawn unforeshortened.
+    static let upright: CGFloat = 1 / 0.8660254
+
+    static func p(_ g: CGPoint, _ h: CGFloat = 0) -> SIMD3<Float> {
+        SIMD3(Float(g.x), Float(h), -Float(g.y)) * scale
+    }
+    static func yaw(_ a: CGFloat) -> simd_quatf { simd_quatf(angle: Float(a), axis: [0, 1, 0]) }
+}
+
+/// The 3D world under the SpriteKit HUD. It only ever reads game state.
+final class Stage3D {
+    static var shared: Stage3D?
+
+    let view: ARView
+    let fx = PostFX()
+    private let root = AnchorEntity(world: .zero)
+    private let roomRoot = Entity()
+    private let actorRoot = Entity()
+    private let camera = PerspectiveCamera()
+    private let sun = DirectionalLight()
+    private var pool: [PointLight] = []
+
+    // Camera, kept here so labels use exactly the same projection as the picture.
+    private let fov: Float = 25
+    private var eye = SIMD3<Float>.zero
+    private let fwd = simd_normalize(SIMD3<Float>(0.8660254 * 0.70710678, -0.5, -0.8660254 * 0.70710678))
+    private let right = SIMD3<Float>(0.70710678, 0, 0.70710678)
+    private var up: SIMD3<Float> { simd_cross(right, fwd) }
+    private var dist: Float = 24
+    private var camScene = CGPoint.zero
+
+    private var actors: [ObjectIdentifier: Actor3D] = [:]
+    private var boards: [Board] = []
+    private var flats: [Flat] = []
+    private var shots: [ObjectIdentifier: (node: Projectile, e: Entity)] = [:]
+    private var overlays: [(node: SKNode, ground: () -> CGPoint, height: CGFloat, alive: () -> Bool)] = []
+    private var fades: [(pos: CGPoint, e: Entity, a: Float)] = []
+    private var flames: [(e: Entity, phase: Float, size: Float)] = []
+    private var urns: [(node: Breakable, e: Entity)] = []
+    private var gates: [(door: Door, bars: Entity, lift: Float)] = []
+    private var spikeSet: [(trap: SpikeTrap, e: Entity, warn: ModelEntity, h: Float)] = []
+    private var ghosts: [(e: Entity, t: Float)] = []
+    private var clock: Float = 0
+
+    init(frame: CGRect) {
+        view = ARView(frame: frame, cameraMode: .nonAR, automaticallyConfigureSession: false)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.isUserInteractionEnabled = false
+        view.environment.background = .color(.black)
+        fx.install(on: view)
+        view.scene.addAnchor(root)
+        root.addChild(roomRoot)
+        root.addChild(actorRoot)
+        camera.camera.fieldOfViewInDegrees = fov
+        root.addChild(camera)
+        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 42, depthBias: 2.5)
+        sun.look(at: .zero, from: [-3.2, 6, 1.6], relativeTo: nil)
+        root.addChild(sun)
+        for _ in 0..<6 {
+            let l = PointLight()
+            l.light.intensity = 0
+            root.addChild(l)
+            pool.append(l)
+        }
+        Paint.prepare()
+    }
+
+    // MARK: Room lifecycle
+
+    func reset(_ pal: Palette, depth: Int) {
+        for c in Array(roomRoot.children) { c.removeFromParent() }
+        for c in Array(actorRoot.children) { c.removeFromParent() }
+        actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
+        urns = []; gates = []; spikeSet = []; ghosts = []
+        view.environment.background = .color(pal.bg)
+        view.environment.lighting.resource = Paint.ambient(depth)
+        view.environment.lighting.intensityExponent = 0
+        sun.light.color = [UIColor(hex: 0xd6d2ff), UIColor(hex: 0xd8ffe0), UIColor(hex: 0xc4c0ff)][min(depth, 2)]
+        sun.light.intensity = 2300
+        fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(0.96, 1.03, 0.94, 1.0), SIMD4(0.97, 0.96, 1.06, 1.05)][min(depth, 2)]
+    }
+
+    @discardableResult
+    func place(_ piece: String, at g: CGPoint, yaw: CGFloat = 0, height: CGFloat = 0, scale: Float = 1) -> Entity {
+        let e = Kit.piece(piece)
+        e.position = Ground.p(g, height)
+        e.orientation = Ground.yaw(yaw)
+        if scale != 1 { e.scale = SIMD3(repeating: scale) }
+        roomRoot.addChild(e)
+        return e
+    }
+
+    /// Floor, pits, lava, blocks and outer ledges, straight from the same cells the game collides with.
+    func buildFloor(_ room: Room, hash: (Int, Int) -> Int) {
+        let paved: (Int, Int) -> Bool = { c, r in
+            let k = room.cell(c, r)
+            return k == .floor || k == .block || k == .spikes
+        }
+        let quarter = CGFloat.pi / 2
+        for r in stride(from: 0, to: room.rows, by: 2) {
+            for c in stride(from: 0, to: room.cols, by: 2) {
+                let cells = [(c, r), (c + 1, r), (c, r + 1), (c + 1, r + 1)]
+                if cells.allSatisfy({ paved($0.0, $0.1) }) {
+                    let h = hash(c, r)
+                    let q = room.cellRect(c, r)
+                    place("floor\(h % 3)", at: CGPoint(x: q.maxX, y: q.maxY), yaw: CGFloat(h / 3 % 4) * quarter)
+                } else {
+                    for (cc, rr) in cells where paved(cc, rr) {
+                        let h = hash(cc, rr)
+                        place("cell\(h % 2)", at: room.center(cc, rr), yaw: CGFloat(h / 2 % 4) * quarter)
+                    }
+                }
+            }
+        }
+        for r in 0..<room.rows {
+            for c in 0..<room.cols {
+                let k = room.cell(c, r)
+                if k == .void { continue }
+                let q = room.cellRect(c, r), m = room.center(c, r)
+                let north = CGPoint(x: q.midX, y: q.maxY), south = CGPoint(x: q.midX, y: q.minY)
+                let east = CGPoint(x: q.maxX, y: q.midY), west = CGPoint(x: q.minX, y: q.midY)
+                switch k {
+                case .block:
+                    let e = place("block", at: m, yaw: CGFloat(hash(c, r) % 4) * quarter)
+                    fades.append((m, e, 1))
+                case .lava:
+                    place("lava", at: m)
+                    if room.cell(c, r + 1) != .lava { place("kerb", at: north) }
+                    if room.cell(c, r - 1) != .lava { place("kerb", at: south, yaw: .pi) }
+                    if room.cell(c + 1, r) != .lava { place("kerb", at: east, yaw: -quarter) }
+                    if room.cell(c - 1, r) != .lava { place("kerb", at: west, yaw: quarter) }
+                case .pit:
+                    if room.cell(c, r + 1) != .pit { place("pitwall", at: north) }
+                    if room.cell(c + 1, r) != .pit { place("pitwall", at: east, yaw: -quarter) }
+                default:
+                    break
+                }
+                if k != .pit {
+                    if room.cell(c, r - 1) == .void { place("ledge", at: south) }
+                    if room.cell(c - 1, r) == .void { place("ledge", at: west, yaw: -quarter) }
+                }
+            }
+        }
+    }
+
+    func addSpikes(_ s: SpikeTrap) {
+        place("spikeplate", at: s.pos, height: 0.4)
+        let e = place("spikes", at: s.pos, height: -45)
+        let w = ModelEntity(mesh: .generatePlane(width: 1.2, depth: 1.2), materials: [UnlitMaterial(color: UIColor(hex: 0xff2a1a))])
+        w.position = Ground.p(s.pos, 2)
+        w.components.set(OpacityComponent(opacity: 0))
+        roomRoot.addChild(w)
+        spikeSet.append((s, e, w, -45))
+    }
+
+    /// side 0 = back-left wall (max y), 1 = back-right wall (max x).
+    func addWall(at mid: CGPoint, side: Int, variant: Int, hash: Int) {
+        let name = variant == 0 ? "wall\(hash % 2)" : (variant == 2 ? "wall3" : "wall2")
+        place(name, at: mid, yaw: side == 0 ? 0 : -.pi / 2)
+    }
+
+    func addTorch(at p: CGPoint, side: Int) {
+        place("sconce", at: p, yaw: side == 0 ? 0 : -.pi / 2)
+        let out = side == 0 ? CGPoint(x: 0, y: -12) : CGPoint(x: -12, y: 0)
+        addFlame(at: p + out, height: 101, size: 1)
+    }
+
+    func addFlame(at p: CGPoint, height: CGFloat, size: Float) {
+        let e = place("flame", at: p, yaw: rnd(0, 6), height: height, scale: size)
+        flames.append((e, Float(rnd(0, 6)), size))
+    }
+
+    func addPillar(at p: CGPoint) { fades.append((p, place("pillar", at: p), 1)) }
+
+    func addUrn(_ u: Breakable) {
+        urns.append((u, place("urn", at: u.position, yaw: rnd(0, 6), scale: 0.92)))
+    }
+
+    func addDoor(_ d: Door) {
+        place("door", at: d.position)
+        gates.append((d, place("bars", at: d.position), 0))
+        for n in [d.frameSprite, d.bars, d.glow] { n.isHidden = true }
+        overlay(d.up, height: 0, at: { [weak d] in d?.position ?? .zero }, alive: { [weak d] in d?.parent != nil })
+    }
+
+    /// Lifts an upright 2D node (labels, icons, health bars) into the overlay, pinned to a ground point.
+    func overlay(_ n: SKNode, height: CGFloat, at g: @escaping () -> CGPoint, alive: @escaping () -> Bool) {
+        n.removeFromParent()
+        n.zRotation = 0
+        n.xScale = 1
+        n.yScale = 1
+        overlays.append((n, g, height, alive))
+    }
+
+    /// Mirrors a sprite lying flat in the ground plane, children included, every frame.
+    func flat(_ s: SKSpriteNode) {
+        let f = Flat(s, layer: flats.count % 40)
+        roomRoot.addChild(f.entity)
+        flats.append(f)
+        for case let c as SKSpriteNode in s.children { flat(c) }
+    }
+
+    /// Fallback for things without a model yet: the sprite itself, standing upright in the 3D room.
+    func board(_ s: SKSpriteNode, dim: CGFloat = 0.85, at g: @escaping () -> CGPoint, alive: @escaping () -> Bool) {
+        let b = Board(s, dim: dim, at: g, alive: alive)
+        actorRoot.addChild(b.entity)
+        boards.append(b)
+    }
+
+    // MARK: Actors
+
+    func addPlayer(_ p: Player) {
+        guard p.weapon == .blade, let a = Actor3D("knight", yaw: p.facing) else {
+            board(p.body, at: { [weak p] in p?.position ?? .zero }, alive: { [weak p] in p?.parent != nil })
+            return
+        }
+        actorRoot.addChild(a.entity)
+        actors[ObjectIdentifier(p)] = a
+    }
+
+    func addEnemy(_ e: Enemy) {
+        for case let s as SKSpriteNode in e.children where s !== e.shadowNode { flat(s) }
+        overlay(e.hpBack, height: (e.bodyHeight + 12) * Ground.upright, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
+        if e.kind == .imp, let a = Actor3D("imp", yaw: e.heading) {
+            a.size = Float(e.spriteScale)
+            actorRoot.addChild(a.entity)
+            actors[ObjectIdentifier(e)] = a
+            a.owner = e
+        } else {
+            board(e.sprite, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
+        }
+    }
+
+    func afterimage(of p: Player, color: UIColor) {
+        guard let a = actors[ObjectIdentifier(p)], ghosts.count < 4 else { return }
+        let g = a.snapshot(color)
+        actorRoot.addChild(g)
+        ghosts.append((g, 0.2))
+    }
+
+    // MARK: Projection
+
+    /// Where a raised ground point appears, in the scene's own coordinates (the camera node included).
+    func project(_ g: CGPoint, _ h: CGFloat) -> CGPoint {
+        let rel = Ground.p(g, h) - eye
+        let z = max(0.5, simd_dot(rel, fwd))
+        let k = dist / z / Ground.scale
+        return camScene + CGPoint(x: CGFloat(simd_dot(rel, right) * k), y: CGFloat(simd_dot(rel, up) * k))
+    }
+
+    private func aim(_ game: GameScene) {
+        // The scene camera already carries follow, look-ahead, clamping, shake and zoom punch.
+        camScene = game.cam.position
+        let s = camScene
+        let sum = 2 * s.y / isoK, dif = s.x / isoK
+        let g = CGPoint(x: (sum + dif) / 2, y: (sum - dif) / 2)
+        let visible = Float(game.size.height * game.cam.yScale) * Ground.scale
+        dist = visible / 2 / tanf(fov * .pi / 360)
+        eye = Ground.p(g) - fwd * dist
+        camera.look(at: eye + fwd, from: eye, upVector: [0, 1, 0], relativeTo: nil)
+    }
+
+    // MARK: Per-frame mirror
+
+    func sync(_ game: GameScene, _ dt: CGFloat) {
+        let d = Float(dt)
+        clock += d
+        aim(game)
+        syncActors(game, d)
+        syncLights(game)
+        for b in boards { b.update() }
+        boards.removeAll { b in
+            if !b.alive() { b.entity.removeFromParent(); return true }
+            return false
+        }
+        for f in flats { f.update(in: game.world) }
+        flats.removeAll { f in
+            if f.gone { f.entity.removeFromParent(); return true }
+            return false
+        }
+        overlays.removeAll { o in
+            if !o.alive() { o.node.removeFromParent(); return true }
+            if o.node.parent == nil { game.topLayer.addChild(o.node) }
+            o.node.position = project(o.ground(), o.height)
+            return false
+        }
+        syncShots(game)
+        syncRoom(game, d)
+    }
+
+    private func syncActors(_ game: GameScene, _ dt: Float) {
+        if let p = game.player, let a = actors[ObjectIdentifier(p)] {
+            a.move(to: p.position, yaw: p.facing, sharp: p.isSwinging || p.dashTime > 0, dt)
+            a.show(alpha: Float(p.alpha * p.body.alpha), tint: p.body)
+            a.pose(p.anim, alias: p.clip3D, dying: p.dying ? 0.9 : nil, dt)
+        }
+        for (k, a) in actors {
+            guard let e = a.owner else { continue }
+            if e.parent == nil {
+                a.entity.removeFromParent()
+                actors[k] = nil
+                continue
+            }
+            a.size = Float(e.spriteScale * e.up.xScale)
+            a.drop = Float(min(0, e.up.position.y)) * Ground.scale
+            a.move(to: e.position, yaw: e.heading, sharp: false, dt)
+            a.show(alpha: Float(e.alpha), tint: e.sprite)
+            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : 0.55, dt) }
+        }
+        ghosts = ghosts.compactMap { g in
+            let t = g.t - dt
+            if t <= 0 { g.e.removeFromParent(); return nil }
+            g.e.components.set(OpacityComponent(opacity: t / 0.2 * 0.35))
+            return (g.e, t)
+        }
+    }
+
+    /// Hands the six real lights to whichever 2D lights matter most on screen, fading at the cut-off so none pop.
+    private func syncLights(_ game: GameScene) {
+        let c = game.player?.position ?? .zero
+        var found: [(l: GroundLight, s: CGFloat)] = []
+        for case let l as GroundLight in game.lightLayer.children where l !== game.playerLight {
+            let far = l.ground.distance(to: c)
+            let s = l.radius / 300 / (1 + pow(far / 330, 2))
+            if l.alpha > 0.02 && s > 0.02 { found.append((l, s)) }
+        }
+        found.sort { $0.s > $1.s }
+        let cut = found.count > 5 ? found[5].s : 0
+        for (i, p) in pool.enumerated() {
+            if i == 0 {
+                p.light.color = UIColor(hex: 0xffdcb4)
+                p.light.attenuationRadius = 5.5
+                p.light.intensity = 26000
+                p.position = Ground.p(c + CGPoint(x: -55, y: -55), 150)
+                continue
+            }
+            guard i - 1 < min(5, found.count) else {
+                p.light.intensity = 0
+                continue
+            }
+            let f = found[i - 1]
+            let fade = cut > 0 ? clamp((f.s - cut) / (cut * 0.3), 0, 1) : 1
+            p.light.color = f.l.color
+            p.light.attenuationRadius = max(1.5, Float(f.l.radius) * Ground.scale * 1.15)
+            p.light.intensity = Float(f.l.alpha * fade) * 52000 * powf(Float(f.l.radius) / 340, 1.6)
+            p.position = Ground.p(f.l.ground, max(26, f.l.height * Ground.upright)) + f.l.push
+        }
+    }
+
+    private func syncShots(_ game: GameScene) {
+        for pr in game.projectiles where shots[ObjectIdentifier(pr)] == nil {
+            let e = Entity()
+            if pr.light?.radius ?? 0 > 100 {
+                let r = Float(pr.radius) * Ground.scale
+                e.addChild(ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, 0.75)]))
+                let halo = ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, 0)])
+                halo.scale = [1.7, 1.7, 1.7]
+                halo.components.set(OpacityComponent(opacity: 0.3))
+                e.addChild(halo)
+                e.scale = SIMD3(repeating: r)
+            } else {
+                let len = Float(pr.art.size.width) * Ground.scale
+                let shaft = ModelEntity(mesh: .generateBox(size: [len, 0.05, 0.05], cornerRadius: 0.02), materials: [Paint.glow(pr.tint, 0.2)])
+                e.addChild(shaft)
+            }
+            actorRoot.addChild(e)
+            shots[ObjectIdentifier(pr)] = (pr, e)
+        }
+        for (k, s) in shots {
+            if s.node.dead || s.node.parent == nil {
+                s.e.removeFromParent()
+                shots[k] = nil
+                continue
+            }
+            s.e.position = Ground.p(s.node.position, 26 * Ground.upright)
+            s.e.orientation = Ground.yaw(s.node.vel.angle)
+        }
+    }
+
+    private func syncRoom(_ game: GameScene, _ dt: Float) {
+        for f in flames {
+            let a = clock * 9 + f.phase
+            f.e.scale = SIMD3(1 + 0.10 * sinf(a * 1.7), 1 + 0.20 * sinf(a) + 0.10 * sinf(a * 2.3), 1 + 0.10 * cosf(a * 1.3)) * f.size
+            f.e.orientation = simd_quatf(angle: a * 0.25, axis: [0, 1, 0])
+        }
+        for i in gates.indices {
+            let to: Float = gates[i].door.isOpen ? 2.9 : 0
+            gates[i].lift += (to - gates[i].lift) * (1 - expf(-dt * 5))
+            gates[i].bars.position.y = gates[i].lift
+            gates[i].bars.isEnabled = gates[i].lift < 2.7
+        }
+        for i in spikeSet.indices {
+            let s = spikeSet[i]
+            let to: Float = s.trap.spikes.isHidden ? -45 : 0
+            spikeSet[i].h += (to - s.h) * (1 - expf(-dt * (to == 0 ? 45 : 10)))
+            s.e.position.y = spikeSet[i].h * Ground.scale
+            s.warn.components.set(OpacityComponent(opacity: Float(min(0.7, s.trap.plate.colorBlendFactor * 1.1))))
+        }
+        urns.removeAll { u in
+            if u.node.broken { u.e.removeFromParent(); return true }
+            return false
+        }
+        // Anything tall between the camera and the player turns to glass.
+        guard let p = game.player else { return }
+        let sp = isoProject(p.position)
+        for i in fades.indices {
+            let q = fades[i].pos, sq = isoProject(q)
+            let hides = q.x + q.y < p.position.x + p.position.y && abs(sq.x - sp.x) < 62 && sp.y - sq.y > 0 && sp.y - sq.y < 120
+            let to: Float = hides ? 0.28 : 1
+            let a = fades[i].a
+            if abs(a - to) < 0.004 { continue }
+            var n = a + (to - a) * (1 - expf(-dt * 12))
+            if abs(n - to) < 0.01 { n = to }
+            fades[i].a = n
+            if n >= 1 { fades[i].e.components.remove(OpacityComponent.self) } else { fades[i].e.components.set(OpacityComponent(opacity: n)) }
+        }
+    }
+}
+
+private extension GroundLight {
+    /// Wall torches sit on the wall line; pull their light a little into the room.
+    var push: SIMD3<Float> { height >= 95 ? SIMD3(-0.3, 0.1, 0.3) : .zero }
+}

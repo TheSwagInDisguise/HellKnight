@@ -103,6 +103,15 @@ final class TitleScene: BaseScene {
         tap.zPosition = 3
         addChild(tap)
         tap.run(.repeatForever(.sequence([.fadeAlpha(to: 0.3, duration: 0.9), .fadeAlpha(to: 1, duration: 0.9)])))
+        let mode = Button(RenderMode.is3D ? "Graphics: 3D preview" : "Graphics: 2D", size: CGSize(width: 190, height: 34), fontSize: 12) { [weak self] in
+            guard let self = self, !self.leaving else { return }
+            RenderMode.is3D.toggle()
+            (self.view?.window?.rootViewController as? GameViewController)?.apply3D()
+            self.build()
+        }
+        mode.zPosition = 60
+        mode.position = CGPoint(x: W / 2 - 150, y: -H / 2 + 44)
+        addChild(mode)
     }
 
     override func touchDown(_ t: UITouch) {

@@ -73,6 +73,10 @@ final class Animator {
     /// True while a non-looping animation is still running.
     var busy: Bool { !loops && time * fps < CGFloat(frames.count) }
 
+    var isLooping: Bool { loops }
+    /// Progress through the current animation: 0...1, or running on past 1 while looping.
+    var phase: Float { Float(time * fps / CGFloat(max(1, frames.count))) }
+
     /// Loop an animation (keeps its phase if it is already playing).
     func play(_ name: String, fps: CGFloat) {
         self.fps = fps

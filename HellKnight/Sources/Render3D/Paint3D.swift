@@ -1,0 +1,206 @@
+import RealityKit
+import SpriteKit
+import UIKit
+
+/// Shared meshes, materials and sprite-to-3D helpers.
+enum Paint {
+    static let sphere = MeshResource.generateSphere(radius: 1)
+    static let ground = MeshResource.generatePlane(width: 1, depth: 1)
+    static let upright = MeshResource.generatePlane(width: 1, height: 1)
+    private static var additive: UnlitMaterial.Program?
+    private static var textures: [ObjectIdentifier: (SKTexture, TextureResource)] = [:]
+    private static var ambients: [Int: EnvironmentResource] = [:]
+
+    static func prepare() {
+        Task { @MainActor in
+            var d = UnlitMaterial.Program.Descriptor()
+            d.blendMode = .add
+            additive = await UnlitMaterial.Program(descriptor: d)
+        }
+    }
+
+    static func texture(_ t: SKTexture) -> TextureResource? {
+        let k = ObjectIdentifier(t)
+        if let r = textures[k] { return r.1 }
+        guard let r = try? TextureResource(image: t.cgImage(), withName: nil, options: .init(semantic: .color)) else { return nil }
+        textures[k] = (t, r)
+        return r
+    }
+
+    /// Unlit colour; `white` mixes toward a hot white core.
+    static func glow(_ c: UIColor, _ white: CGFloat) -> UnlitMaterial {
+        UnlitMaterial(color: mix(c, .white, white))
+    }
+
+    static func mix(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
+        var p = [CGFloat](repeating: 0, count: 8)
+        a.getRed(&p[0], green: &p[1], blue: &p[2], alpha: &p[3])
+        b.getRed(&p[4], green: &p[5], blue: &p[6], alpha: &p[7])
+        return UIColor(red: p[0] + (p[4] - p[0]) * t, green: p[1] + (p[5] - p[1]) * t, blue: p[2] + (p[6] - p[2]) * t, alpha: 1)
+    }
+
+    static func material(texture: SKTexture?, tint: UIColor, add: Bool) -> UnlitMaterial {
+        var m: UnlitMaterial
+        if add, let p = additive { m = UnlitMaterial(program: p) } else { m = UnlitMaterial() }
+        if let t = texture, let r = Paint.texture(t) {
+            m.color = .init(tint: tint, texture: .init(r))
+            m.blending = .transparent(opacity: .init(scale: 1, texture: .init(r)))
+        } else {
+            m.color = .init(tint: tint)
+            m.blending = .transparent(opacity: 1)
+        }
+        return m
+    }
+
+    /// A tiny painted sky for image-based light: dim and cool above, warm glow near the horizon.
+    static func ambient(_ depth: Int) -> EnvironmentResource? {
+        if let r = ambients[depth] { return r }
+        let sky = [0x4a4048, 0x3c4638, 0x3a3858][min(depth, 2)], rim = [0xb0582c, 0x6f9a50, 0x6a58b8][min(depth, 2)]
+        let size = CGSize(width: 256, height: 128)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        f.opaque = true
+        let img = UIGraphicsImageRenderer(size: size, format: f).image { c in
+            let cols = [UIColor(hex: UInt32(sky)).cgColor, UIColor(hex: UInt32(sky)).scaled(0.7).cgColor, UIColor(hex: UInt32(rim)).scaled(0.6).cgColor, UIColor(hex: 0x080605).cgColor]
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols as CFArray, locations: [0, 0.35, 0.52, 0.62])!
+            c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [.drawsAfterEndLocation])
+            // A few soft windows give the steel something to reflect.
+            for (x, y, w) in [(40.0, 26.0, 26.0), (150, 18, 34), (215, 38, 18)] {
+                c.cgContext.setFillColor(UIColor(white: 0.85, alpha: 0.55).cgColor)
+                c.cgContext.fillEllipse(in: CGRect(x: x, y: y, width: w, height: w * 0.45))
+            }
+        }
+        guard let cg = img.cgImage, let r = try? EnvironmentResource(equirectangular: cg, withName: "ambient\(depth)") else { return nil }
+        ambients[depth] = r
+        return r
+    }
+}
+
+/// A flat ground sprite (slash, telegraph, sigil, splatter) mirrored as a 3D quad.
+final class Flat {
+    let entity = ModelEntity(mesh: Paint.ground, materials: [])
+    private weak var node: SKSpriteNode?
+    private var key = ""
+    private let lift: CGFloat
+    private(set) var gone = false
+
+    init(_ s: SKSpriteNode, layer: Int) {
+        node = s
+        lift = 1.6 + CGFloat(layer) * 0.05
+    }
+
+    func update(in world: SKNode) {
+        guard let n = node, n.parent != nil else {
+            gone = true
+            return
+        }
+        var alpha: CGFloat = 1, rot: CGFloat = 0, sx: CGFloat = 1, sy: CGFloat = 1, hidden = false
+        var c: SKNode? = n
+        while let x = c, x !== world {
+            alpha *= x.alpha; rot += x.zRotation; sx *= x.xScale; sy *= x.yScale; hidden = hidden || x.isHidden
+            c = x.parent
+        }
+        if c == nil {
+            gone = true
+            return
+        }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        if n.texture == nil {
+            n.color.getRed(&r, green: &g, blue: &b, alpha: &a)
+            alpha *= a
+        }
+        entity.isEnabled = !hidden && alpha > 0.01
+        guard entity.isEnabled else { return }
+        let k = "\(n.texture.map { ObjectIdentifier($0).hashValue } ?? 0)|\(n.color.hash)|\(Int(n.colorBlendFactor * 20))"
+        if k != key {
+            key = k
+            let tint = n.texture == nil ? n.color.withAlphaComponent(1) : Paint.mix(.white, n.color, n.colorBlendFactor)
+            entity.model?.materials = [Paint.material(texture: n.texture, tint: tint, add: n.blendMode == .add)]
+        }
+        let mid = CGPoint(x: (0.5 - n.anchorPoint.x) * n.size.width, y: (0.5 - n.anchorPoint.y) * n.size.height)
+        // `size` already includes the node's own scale, so undo it before converting.
+        let own = CGPoint(x: mid.x / (n.xScale == 0 ? 1 : n.xScale), y: mid.y / (n.yScale == 0 ? 1 : n.yScale))
+        entity.position = Ground.p(world.convert(own, from: n), lift + max(0, n.zPosition) * 0.03)
+        entity.orientation = Ground.yaw(rot)
+        let pw = n.xScale == 0 ? 0 : sx / n.xScale, ph = n.yScale == 0 ? 0 : sy / n.yScale
+        entity.scale = SIMD3(max(0.001, Float(abs(n.size.width * pw)) * Ground.scale), 1, max(0.001, Float(abs(n.size.height * ph)) * Ground.scale))
+        entity.components.set(OpacityComponent(opacity: Float(min(1, alpha))))
+    }
+}
+
+/// An upright sprite standing in the 3D room, for anything that has no model yet.
+final class Board {
+    let entity = ModelEntity(mesh: Paint.upright, materials: [])
+    let alive: () -> Bool
+    private weak var node: SKSpriteNode?
+    private let ground: () -> CGPoint
+    private let dim: CGFloat
+    private var key = ""
+
+    init(_ s: SKSpriteNode, dim: CGFloat, at g: @escaping () -> CGPoint, alive: @escaping () -> Bool) {
+        node = s
+        ground = g
+        self.alive = alive
+        self.dim = dim
+        entity.orientation = simd_quatf(angle: -.pi / 4, axis: [0, 1, 0])
+    }
+
+    func update() {
+        guard let n = node, let t = n.texture else { return }
+        let f = n.colorBlendFactor
+        let k = "\(ObjectIdentifier(t).hashValue)|\(Int(f * 10))|\(n.color.hash)"
+        if k != key {
+            key = k
+            var m = UnlitMaterial()
+            if let r = Paint.texture(t) {
+                m.color = .init(tint: Paint.mix(UIColor(white: dim, alpha: 1), n.color, f), texture: .init(r))
+                m.blending = .transparent(opacity: .init(scale: 1, texture: .init(r)))
+                m.opacityThreshold = 0.35
+            }
+            entity.model?.materials = [m]
+        }
+        let w = abs(n.size.width), h = abs(n.size.height)
+        let flip: Float = n.xScale < 0 ? -1 : 1
+        entity.scale = SIMD3(Float(w) * Ground.scale * flip, Float(h * Ground.upright) * Ground.scale, 1)
+        entity.position = Ground.p(ground(), ((0.5 - n.anchorPoint.y) * h + n.position.y) * Ground.upright)
+        var a = n.alpha
+        var c = n.parent
+        while let x = c { a *= x is SKScene ? 1 : x.alpha; c = x.parent }
+        if a < 0.99 { entity.components.set(OpacityComponent(opacity: Float(a))) } else { entity.components.remove(OpacityComponent.self) }
+    }
+}
+
+/// Room pieces exported by tools/assetgen, cloned so they share meshes and textures.
+enum Kit {
+    private static var pieces: [String: Entity] = [:]
+
+    static func load() {
+        guard pieces.isEmpty else { return }
+        for file in ["cinder_kit", "cinder_props"] {
+            guard let e = try? Entity.load(named: file) else {
+                print("KIT missing \(file)")
+                continue
+            }
+            collect(e)
+        }
+    }
+
+    private static func collect(_ e: Entity) {
+        if e.name.hasPrefix("p_"), pieces[String(e.name.dropFirst(2))] == nil {
+            pieces[String(e.name.dropFirst(2))] = e
+            return
+        }
+        for c in Array(e.children) { collect(c) }
+    }
+
+    static func piece(_ n: String) -> Entity {
+        load()
+        let holder = Entity()
+        if let p = pieces[n] {
+            holder.addChild(p.clone(recursive: true))
+        } else {
+            holder.addChild(ModelEntity(mesh: .generateBox(size: 0.5), materials: [UnlitMaterial(color: .magenta)]))
+        }
+        return holder
+    }
+}

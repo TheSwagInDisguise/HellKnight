@@ -317,7 +317,7 @@ SURF = {
     'iron':     dict(a=0x1a1716, b=0x3a2f2a, r=(.45, .72), m=.85, n=15, bump=.4, edge=0x7d6c5f, em=1, wear=.7, dirt=.8),
     'clay':     dict(a=0x4f2a19, b=0x8b4e2d, r=(.5, .75), m=0, n=8, bump=.4, edge=0xc78a5e, em=0, wear=.6, dirt=.9),
     'wax':      dict(a=0xa98c60, b=0xe0cba0, r=(.4, .55), m=0, n=8, bump=.2, dirt=.6),
-    'lava':     dict(a=0x120906, b=0x2a130b, r=(.7, .9), m=0, n=2.2, bump=1, glow=0xff5a12, gs=1.0, molten=2.3),
+    'lava':     dict(a=0x120906, b=0x2a130b, r=(.7, .9), m=0, n=2.2, bump=1, glow=0xff5a12, gs=1.0, molten=1.35, crack=.2),
     'coal':     dict(a=0x0e0a09, b=0x241914, r=(.7, .9), m=0, n=8, bump=1, glow=0xff6a1f, gs=1.0, molten=9),
     'flame':    dict(a=0x100400, b=0x100400, r=(.9, .9), m=0, n=5, bump=0, glow=0xff8a2c, gs=1.0),
 }
@@ -409,15 +409,15 @@ def get_surface(name):
         if d.get('molten'):
             w2 = N('ShaderNodeVectorMath', {0: co, 1: N('ShaderNodeTexNoise', {'Vector': co, 'Scale': d['molten'] * .8, 'Detail': 5.0}).outputs[1]}, operation='ADD').outputs[0]
             vor = N('ShaderNodeTexVoronoi', {'Vector': w2, 'Scale': d['molten']}, feature='DISTANCE_TO_EDGE').outputs[0]
-            g = N.math('ADD', N.math('SUBTRACT', 1.0, N.ramp(vor, .005, .13)), N.math('MULTIPLY', N.ramp(big, .54, .72), .55), clamp=True)
+            g = N.math('ADD', N.math('SUBTRACT', 1.0, N.ramp(vor, .005, d.get('crack', .13))), N.math('MULTIPLY', N.ramp(big, .54, .72), .55), clamp=True)
             height = N.math('SUBTRACT', height, N.math('MULTIPLY', g, .8))
-            hot = N.mix(N.math('POWER', g, 2.0) if g != 1.0 else 1.0, lin(0xc01f04), lin(0xffb33a))
+            hot = N.mix(N.math('POWER', g, 2.0) if g != 1.0 else 1.0, lin(0x8a1402), lin(0xf55a10))      # the engine's exposure lifts these towards yellow, so they start red
             glow = N.mix(g, (0, 0, 0, 1), hot)
         else:
             glow = N.mix(1.0, (0, 0, 0, 1), lin(d['glow']))
             if name == 'flame':
                 z = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeTexCoord').outputs['Generated']}).outputs[2]
-                glow = N.mix(N.ramp(z, .05, .8), lin(0xffc860), lin(0xf2480c))
+                glow = N.mix(N.ramp(z, .05, .8), lin(0xff8a1c), lin(0xd83404))
     bump = N('ShaderNodeBump', {'Height': height, 'Strength': d['bump'], 'Distance': .02 if s < 6 else .007}).outputs[0]
     bsdf = N('ShaderNodeBsdfPrincipled', {'Base Color': col, 'Roughness': rough, 'Metallic': metal, 'Normal': bump})
     if glow is not None:

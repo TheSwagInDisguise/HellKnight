@@ -58,6 +58,9 @@ final class Actor3D {
     var drop: Float = 0
 
     private let model: ModelEntity
+    /// Stands in for the body during colour flashes. Swapping the body's own materials doesn't reliably undo.
+    private var twin: ModelEntity?
+    private let flashBody: Entity
     private let clips: ClipSet
     private let rest: [Transform]
     private let restModel: [simd_quatf]       // each joint's rest rotation in model space
@@ -90,6 +93,9 @@ final class Actor3D {
         let body = t.clone(recursive: true)
         guard let m = Actor3D.skinned(body) else { return nil }
         model = m
+        flashBody = t.clone(recursive: true)
+        flashBody.isEnabled = false
+        twin = Actor3D.skinned(flashBody)
         clips = cs
         yaw = Float(a)
         rest = m.jointTransforms
@@ -117,6 +123,7 @@ final class Actor3D {
         from = id
         cur = id
         entity.addChild(body)
+        entity.addChild(flashBody)
     }
 
     func move(to g: CGPoint, yaw a: CGFloat, sharp: Bool, _ dt: Float) {
@@ -138,11 +145,10 @@ final class Actor3D {
         let f = plain ? 0 : max(pulse ? 5 : 0, Int(min(1, max(0, s.colorBlendFactor)) * 8))
         guard f != flash else { return }
         flash = f
-        if f == 0 {
-            model.model?.materials = base
-            return
-        }
-        model.model?.materials = base.map { b in
+        model.isEnabled = f == 0
+        flashBody.isEnabled = f > 0
+        guard f > 0 else { return }
+        twin?.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
             p.emissiveColor = .init(color: s.colorBlendFactor > 0.05 ? s.color : .white)
             p.emissiveIntensity = Float(f) / 8 * 0.28
@@ -186,6 +192,7 @@ final class Actor3D {
         }
         out[rootJoint].translation += parentModel[rootJoint].inverse.act(curOff)
         model.jointTransforms = out
+        if flash > 0 { twin?.jointTransforms = out }
     }
     private var lastPhase: Float = 0
 
@@ -195,6 +202,8 @@ final class Actor3D {
         if let m = Actor3D.skinned(e) {
             m.model?.materials = base.map { _ in UnlitMaterial(color: c) }
             m.jointTransforms = model.jointTransforms
+            m.isEnabled = true
+            if e.children.count > 1 { e.children[1].removeFromParent() }      // the flash copy
             m.components.set(DynamicLightShadowComponent(castsShadow: false))
         }
         return e

@@ -56,7 +56,7 @@ enum Paint {
     /// A tiny painted sky for image-based light: dim and cool above, warm glow near the horizon.
     static func ambient(_ depth: Int) -> EnvironmentResource? {
         if let r = ambients[depth] { return r }
-        let sky = [0x4a4048, 0x3c4638, 0x3a3858][min(depth, 2)], rim = [0xb0582c, 0x6f9a50, 0x6a58b8][min(depth, 2)]
+        let sky = [0x4a4048, 0x45443f, 0x43414e][min(depth, 2)], rim = [0xb0582c, 0x6a7a50, 0x6c62a0][min(depth, 2)]
         let size = CGSize(width: 256, height: 128)
         let f = UIGraphicsImageRendererFormat()
         f.scale = 1

@@ -436,8 +436,10 @@ final class HUD: SKNode {
         goldLabel.position = CGPoint(x: R - 74, y: T)
         soulIcon.position = CGPoint(x: R - 60, y: T - 22)
         soulLabel.position = CGPoint(x: R - 74, y: T - 22)
-        roomLabel.position = CGPoint(x: 0, y: T + 2)
-        roomDivider.position = CGPoint(x: 0, y: T - 11)
+        // Centred in the gap between the health bar and the purse, so long names clear both.
+        let gap = max(0, (L + 42 + hpWidth + 12 + R - 120) / 2)
+        roomLabel.position = CGPoint(x: gap, y: T + 2)
+        roomDivider.position = CGPoint(x: gap, y: T - 11)
         bossNode.position = CGPoint(x: 0, y: T - 22)
         bannerTitle.position = CGPoint(x: 0, y: size.height * 0.2)
         bannerShadow.position = CGPoint(x: 2, y: size.height * 0.2 - 2)

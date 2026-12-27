@@ -57,6 +57,7 @@ final class Actor3D {
     var isPlayer = false
     var size: Float = 1
     var bulk: Float = 1
+    var keepsGlow = false
     /// Height above the floor: falling into pits, wisps floating, bosses leaping.
     var lift: Float = 0
 
@@ -169,6 +170,8 @@ final class Actor3D {
         let hit = plain ? 0 : Int(min(1, max(0, s.colorBlendFactor)) * 8)
         let f = plain ? 0 : max(pulse ? 5 : 0, hit, status == nil ? 0 : 2)
         let c = hit > 0 ? s.color : (pulse ? .white : status ?? .white)
+        // Windups and burns redden the body but leave its own fire burning; bosses always keep theirs.
+        let keep = keepsGlow || (hit == 0 && !pulse)
         guard f != flash || (f > 0 && c != flashColor) else { return }
         flash = f
         flashColor = c
@@ -177,6 +180,12 @@ final class Actor3D {
         guard f > 0 else { return }
         twin?.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
+            if keep {
+                let k = CGFloat(f) / 8
+                p.baseColor.tint = Paint.mix(.white, c, 0.35 + 0.5 * k)
+                p.emissiveIntensity *= 1 + 1.2 * Float(k)
+                return p
+            }
             p.emissiveColor = .init(color: c)
             p.emissiveIntensity = Float(f) / 8 * 0.28
             return p

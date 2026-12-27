@@ -107,9 +107,9 @@ final class Stage3D {
         view.environment.background = .color(pal.bg)
         view.environment.lighting.resource = Paint.ambient(depth)
         view.environment.lighting.intensityExponent = 1.1
-        sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xd8ffe0), UIColor(hex: 0xc4c0ff)][min(depth, 2)]
+        sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xfff3dc), UIColor(hex: 0xf0ecff)][min(depth, 2)]
         sun.light.intensity = 6200
-        fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(0.96, 1.03, 0.94, 1.0), SIMD4(0.97, 0.96, 1.06, 1.05)][min(depth, 2)]
+        fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(1.03, 1.0, 0.95, 0.88), SIMD4(1.02, 0.98, 1.0, 0.9)][min(depth, 2)]
     }
 
     @discardableResult
@@ -291,7 +291,11 @@ final class Stage3D {
         if let a = Actor3D(look.model, yaw: e.heading) {
             a.bulk = look.size
             a.size = look.size * Float(e.spriteScale)
-            if e.kind == .wisp { a.ignite(e.deathColor) }
+            a.keepsGlow = e.kind == .boss
+            if e.kind == .wisp {
+                a.ignite(e.deathColor)
+                e.sprite.colorBlendFactor = 0      // the sprite's resting tint would read as a hit flash
+            }
             actorRoot.addChild(a.entity)
             actors[ObjectIdentifier(e)] = a
             a.owner = e
@@ -480,7 +484,8 @@ final class Stage3D {
             }
             let f = found[i - 1]
             let fade = cut > 0 ? clamp((f.s - cut) / (cut * 0.3), 0, 1) : 1
-            p.light.color = f.l.color
+            // Full-strength green or violet light would dye the whole room and everyone in it.
+            p.light.color = Paint.mix(f.l.color, UIColor(hex: 0xfff0dc), game.runData.depth == 0 ? 0 : 0.4)
             p.light.attenuationRadius = max(1.5, Float(f.l.radius) * Ground.scale * 1.7)
             p.light.intensity = Float(f.l.alpha * fade) * 190000 * powf(Float(f.l.radius) / 340, 1.6)
             p.position = Ground.p(f.l.ground, max(26, f.l.height * Ground.upright)) + f.l.push

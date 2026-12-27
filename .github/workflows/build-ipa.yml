@@ -165,7 +165,7 @@ jobs:
             pgrep -x HellKnight > /dev/null && echo "3d adapt: running" || echo "3d adapt: NOT RUNNING"
             xcrun simctl terminate "$UDID" com.hellknight.game || true
             sleep 2
-            for s in slice boss; do
+            for s in slice boss1; do
               xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
               sleep 5
               xcrun simctl io "$UDID" recordVideo --codec=h264 "shots/${s}3d.mp4" &

@@ -2,7 +2,7 @@ name: HellKnight
 options:
   bundleIdPrefix: com.hellknight
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "18.0"
 targets:
   HellKnight:
     type: application

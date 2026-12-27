@@ -1,0 +1,606 @@
+"""Shared toolkit for HellKnight's 3D art: mesh building, one material family, baking, export.
+
+Conventions: metres, Z up, characters face +X, their left is +Y. One game ground unit is 0.02 m.
+Every surface in the game comes out of `surface()`, which is what keeps the style consistent.
+"""
+import math, os, random
+import bpy, bmesh
+import numpy as np
+from mathutils import Vector, Matrix, Quaternion
+
+UNIT = 0.02
+CELL = 64 * UNIT
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    s = bpy.context.scene
+    s.render.engine = 'CYCLES'
+    s.cycles.device = 'CPU'
+    s.view_settings.view_transform = 'Standard'
+    return s
+
+
+# ---------------------------------------------------------------- mesh building
+
+def v3(*a):
+    return np.array(a, float)
+
+
+def unit(v):
+    v = np.asarray(v, float)
+    n = np.linalg.norm(v)
+    return v / n if n > 1e-9 else v
+
+
+def smoothstep(a, b, x):
+    t = min(1, max(0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+class Mesh:
+    """Accumulates parts. Each part has one material and per-vertex bone weights."""
+
+    def __init__(self, seed=1):
+        self.V, self.F, self.M, self.W, self.S = [], [], [], [], []
+        self.mats = []
+        self.rng = random.Random(seed)
+
+    def add(self, verts, faces, mat, w=None, smooth=True):
+        base = len(self.V)
+        if mat not in self.mats:
+            self.mats.append(mat)
+        mi = self.mats.index(mat)
+        for v in verts:
+            v = np.asarray(v, float)
+            self.V.append(v)
+            self.W.append(w(v) if callable(w) else ({w: 1.0} if isinstance(w, str) else (w or {})))
+        for f in faces:
+            self.F.append([base + i for i in f])
+            self.M.append(mi)
+            self.S.append(smooth)
+        return base, len(self.V)
+
+    def mirror(self, start, faces_start):
+        """Duplicates everything added since (start, faces_start) across the XZ plane, swapping .L/.R bones."""
+        n = len(self.V)
+        def flip(b):
+            return b[:-1] + ('R' if b[-1] == 'L' else 'L') if b[-2:] in ('.L', '.R') else b
+        for i in range(start, n):
+            v = self.V[i]
+            self.V.append(v3(v[0], -v[1], v[2]))
+            self.W.append({flip(k): x for k, x in self.W[i].items()})
+        for k in range(faces_start, len(self.F)):
+            self.F.append([n + i - start for i in reversed(self.F[k])])
+            self.M.append(self.M[k])
+            self.S.append(self.S[k])
+
+    def mark(self):
+        return len(self.V), len(self.F)
+
+    # ---- primitives
+
+    def loft(self, rings, mat, w=None, seg=16, cap=(True, True), smooth=True):
+        """rings: (centre, axis_u, axis_v, ru, rv[, power]) - superellipse cross-sections."""
+        P = []
+        for r in rings:
+            c, u, v, ru, rv = r[:5]
+            p = r[5] if len(r) > 5 else 2.0
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                ca, sa = math.cos(a), math.sin(a)
+                x = math.copysign(abs(ca) ** (2 / p), ca)
+                y = math.copysign(abs(sa) ** (2 / p), sa)
+                P.append(np.asarray(c) + np.asarray(u) * ru * x + np.asarray(v) * rv * y)
+        F = []
+        for i in range(len(rings) - 1):
+            for k in range(seg):
+                a, b = i * seg + k, i * seg + (k + 1) % seg
+                F.append([a, b, b + seg, a + seg])
+        n = len(rings)
+        if cap[0]:
+            F.append(list(reversed(range(seg))))
+        if cap[1]:
+            F.append([(n - 1) * seg + k for k in range(seg)])
+        return self.add(P, F, mat, w, smooth)
+
+    def tube(self, pts, radii, mat, w=None, seg=12, flat=1.0, up=(0, 0, 1), cap=(True, True), power=2.0, smooth=True, ends=True):
+        """A limb/horn/cord along a polyline with rounded ends. `flat` squashes the second axis."""
+        pts = [np.asarray(p, float) for p in pts]
+        radii = list(radii) if hasattr(radii, '__len__') else [radii] * len(pts)
+        if ends:
+            d0, d1 = unit(pts[0] - pts[1]), unit(pts[-1] - pts[-2])
+            r0, r1 = radii[0], radii[-1]
+            pts = [pts[0] + d0 * r0 * .55, pts[0] + d0 * r0 * .3] + pts + [pts[-1] + d1 * r1 * .3, pts[-1] + d1 * r1 * .55]
+            radii = [r0 * .45, r0 * .82] + radii + [r1 * .82, r1 * .45]
+        rings, u = [], None
+        for i, p in enumerate(pts):
+            a = pts[max(0, i - 1)]
+            b = pts[min(len(pts) - 1, i + 1)]
+            t = unit(b - a)
+            if u is None:
+                h = np.asarray(up, float)
+                if abs(np.dot(h, t)) > .95:
+                    h = v3(1, 0, 0)
+                u = unit(np.cross(h, t))
+            else:
+                u = unit(u - t * np.dot(u, t))
+            v = np.cross(t, u)
+            rings.append((p, u, v, radii[i], radii[i] * flat, power))
+        return self.loft(rings, mat, w, seg, cap, smooth)
+
+    def ball(self, c, r, mat, w=None, seg=14, rows=8):
+        r = r if hasattr(r, '__len__') else (r, r, r)
+        P, F = [np.asarray(c) + v3(0, 0, -r[2])], []
+        for i in range(1, rows):
+            a = -math.pi / 2 + math.pi * i / rows
+            for k in range(seg):
+                b = 2 * math.pi * k / seg
+                P.append(np.asarray(c) + v3(r[0] * math.cos(a) * math.cos(b), r[1] * math.cos(a) * math.sin(b), r[2] * math.sin(a)))
+        P.append(np.asarray(c) + v3(0, 0, r[2]))
+        top = len(P) - 1
+        for k in range(seg):
+            F.append([0, 1 + (k + 1) % seg, 1 + k])
+            q = 1 + (rows - 2) * seg
+            F.append([top, q + k, q + (k + 1) % seg])
+        for i in range(rows - 2):
+            for k in range(seg):
+                a, b = 1 + i * seg + k, 1 + i * seg + (k + 1) % seg
+                F.append([a, b, b + seg, a + seg])
+        return self.add(P, F, mat, w)
+
+    def shell(self, grid, thick, mat, w=None, trim=None, trim_r=.008, lip=0.0, closed=False):
+        """An armour plate: a grid of outer points given thickness, a soft lip and optional trim cord."""
+        G = np.asarray(grid, float)
+        m, n = G.shape[:2]
+        N = np.zeros_like(G)
+        for i in range(m):
+            for j in range(n):
+                du = G[min(m - 1, i + 1), j] - G[max(0, i - 1), j]
+                dv = G[i, (j + 1) % n if closed else min(n - 1, j + 1)] - G[i, (j - 1) % n if closed else max(0, j - 1)]
+                N[i, j] = unit(np.cross(du, dv))
+        cen = G.reshape(-1, 3).mean(0)
+        if sum(np.dot(N[i, j], G[i, j] - cen) for i in range(m) for j in range(n)) < 0:
+            N = -N
+            G, N = G[:, ::-1], N[:, ::-1]
+        O = G.copy()
+        if lip:
+            O[0] += N[0] * lip
+            O[-1] += N[-1] * lip
+            if not closed:
+                O[1:-1, 0] += N[1:-1, 0] * lip
+                O[1:-1, -1] += N[1:-1, -1] * lip
+        I = G - N * thick
+        P = list(O.reshape(-1, 3)) + list(I.reshape(-1, 3))
+        off = m * n
+        F = []
+        cols = n if closed else n - 1
+        for i in range(m - 1):
+            for j in range(cols):
+                j2 = (j + 1) % n
+                a, b, c, d = i * n + j, i * n + j2, (i + 1) * n + j2, (i + 1) * n + j
+                F.append([a, d, c, b])
+                F.append([off + a, off + b, off + c, off + d])
+        for j in range(cols):
+            j2 = (j + 1) % n
+            F.append([j, j2, off + j2, off + j])
+            q = (m - 1) * n
+            F.append([q + j2, q + j, off + q + j, off + q + j2])
+        if not closed:
+            for i in range(m - 1):
+                a, d = i * n, (i + 1) * n
+                F.append([d, a, off + a, off + d])
+                a, d = a + n - 1, d + n - 1
+                F.append([a, d, off + d, off + a])
+        r = self.add(P, F, mat, w)
+        if trim:
+            if closed:
+                for row in (0, m - 1):
+                    self.ring_cord(O[row], trim_r, trim, w)
+            else:
+                loop = [O[0, j] for j in range(n)] + [O[i, n - 1] for i in range(1, m)] + \
+                       [O[m - 1, j] for j in range(n - 2, -1, -1)] + [O[i, 0] for i in range(m - 2, 0, -1)]
+                self.ring_cord(loop, trim_r, trim, w)
+        return r
+
+    def ring_cord(self, loop, r, mat, w=None, seg=6):
+        """A closed cord following a loop of points (gold trim, chains, rims)."""
+        L = [np.asarray(p, float) for p in loop]
+        n = len(L)
+        c = sum(L) / n
+        P, F = [], []
+        for i in range(n):
+            t = unit(L[(i + 1) % n] - L[i - 1])
+            u = unit((L[i] - c) - t * np.dot(L[i] - c, t))
+            v = np.cross(t, u)
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                P.append(L[i] + (u * math.cos(a) + v * math.sin(a)) * r)
+        for i in range(n):
+            for k in range(seg):
+                a, b = i * seg + k, i * seg + (k + 1) % seg
+                c2, d = ((i + 1) % n) * seg + (k + 1) % seg, ((i + 1) % n) * seg + k
+                F.append([a, b, c2, d])
+        return self.add(P, F, mat, w)
+
+    def stone(self, lo, hi, mat, bevel=.03, jitter=.012, w=None, cuts=2):
+        """A hand-cut block: subdivided box with chipped, uneven edges."""
+        lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+        size = hi - lo
+        bevel = min(bevel, size.min() * .35)
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        for v in bm.verts:
+            v.co = Vector((lo + hi) / 2 + np.array(v.co) * size)
+        bmesh.ops.bevel(bm, geom=bm.edges[:] + bm.verts[:], offset=bevel, segments=2, profile=.6, affect='EDGES')
+        if cuts:
+            longest = [e for e in bm.edges if e.calc_length() > size.max() * .45]
+            bmesh.ops.subdivide_edges(bm, edges=longest, cuts=cuts, use_grid_fill=True)
+        r = self.rng
+        for v in bm.verts:
+            v.co += Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1))) * jitter
+        bm.verts.index_update()
+        P = [np.array(v.co) for v in bm.verts]
+        F = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        return self.add(P, F, mat, w)
+
+    def quad(self, pts, mat, w=None):
+        return self.add(pts, [list(range(len(pts)))], mat, w)
+
+    # ---- output
+
+    def object(self, name, sharp=38):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata([tuple(v) for v in self.V], [], self.F)
+        for m in self.mats:
+            me.materials.append(get_surface(m))
+        me.polygons.foreach_set('material_index', self.M)
+        me.polygons.foreach_set('use_smooth', self.S)
+        me.validate()
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.collection.objects.link(ob)
+        names = sorted({b for w in self.W for b in w})
+        groups = {b: ob.vertex_groups.new(name=b) for b in names}
+        for i, w in enumerate(self.W):
+            tot = sum(w.values()) or 1
+            for b, x in w.items():
+                if x > 1e-4:
+                    groups[b].add([i], x / tot, 'REPLACE')
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        lim = math.radians(sharp)
+        for e in bm.edges:
+            e.smooth = len(e.link_faces) == 2 and e.calc_face_angle(0) < lim
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.to_mesh(me)
+        bm.free()
+        return ob
+
+
+def tris(ob):
+    return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+# ---------------------------------------------------------------- materials
+
+def lin(h):
+    def f(c):
+        c /= 255
+        return c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+    return (f(h >> 16 & 255), f(h >> 8 & 255), f(h & 255), 1)
+
+
+# name: (dark, light, rough lo/hi, metal, noise scale, bump, worn-edge colour or None, edge metal, cracks, glow)
+SURF = {
+    # characters
+    'enamel':   dict(a=0x8f8268, b=0xd8cdb2, r=(.38, .62), m=.35, n=9, bump=.25, edge=0xf6efdc, em=.8, wear=.7, dirt=.8),
+    'steel':    dict(a=0x3d3b3c, b=0x6d6a68, r=(.28, .5), m=1, n=14, bump=.2, edge=0xcac6bd, em=1, wear=.9, dirt=.8),
+    'darksteel': dict(a=0x1d1b1d, b=0x38343a, r=(.34, .56), m=.9, n=12, bump=.25, edge=0x8b8580, em=1, wear=.7, dirt=.7),
+    'gold':     dict(a=0x7a5418, b=0xc8963c, r=(.26, .46), m=1, n=16, bump=.15, edge=0xffdf93, em=1, wear=.8, dirt=.9),
+    'leather':  dict(a=0x1d130e, b=0x3a261a, r=(.55, .8), m=0, n=26, bump=.5, edge=0x6d4c33, em=0, wear=.6, dirt=.6),
+    'cloth':    dict(a=0x121013, b=0x252026, r=(.8, .95), m=0, n=40, bump=.5, edge=0x3f373c, em=0, wear=.4, dirt=.5),
+    'redcloth': dict(a=0x4a0709, b=0x961016, r=(.75, .92), m=0, n=36, bump=.5, edge=0xc92a28, em=0, wear=.45, dirt=.6),
+    'bone':     dict(a=0x8a7752, b=0xd9caa2, r=(.45, .7), m=0, n=12, bump=.4, edge=0xf5ebcf, em=0, wear=.5, dirt=.9),
+    'horn':     dict(a=0x241b17, b=0x6e5a45, r=(.35, .6), m=0, n=16, bump=.5, edge=0xb59a76, em=0, wear=.5, dirt=.6),
+    'impskin':  dict(a=0x4c1510, b=0x932e1e, r=(.42, .65), m=0, n=11, bump=.6, edge=0xe8703c, em=0, wear=.7, dirt=.8),
+    'impbelly': dict(a=0x8a3a1c, b=0xd08048, r=(.45, .65), m=0, n=13, bump=.5, edge=0xd87c48, em=0, wear=.4, dirt=.7),
+    'membrane': dict(a=0x5a0d0a, b=0xa82214, r=(.5, .7), m=0, n=9, bump=.5, edge=0xe05a2c, em=0, wear=.6, dirt=.5),
+    'redglow':  dict(a=0x2a0000, b=0x400000, r=(.4, .5), m=0, n=5, bump=0, glow=0xff2a14, gs=1.0),
+    'eyeglow':  dict(a=0x2a1500, b=0x402000, r=(.4, .5), m=0, n=5, bump=0, glow=0xffc53a, gs=1.0),
+    # Cinder Halls
+    'basalt':   dict(a=0x2a2422, b=0x57493f, r=(.6, .88), m=0, n=3.2, bump=.9, edge=0x8d7763, em=0, wear=.55, dirt=.95, crack=1.6),
+    'basaltlt': dict(a=0x3a302b, b=0x6d5b4d, r=(.55, .85), m=0, n=3.6, bump=.8, edge=0xa58c74, em=0, wear=.6, dirt=.95, crack=1.2),
+    'mortar':   dict(a=0x0d0a09, b=0x1b1512, r=(.9, .98), m=0, n=9, bump=.6, dirt=.4),
+    'iron':     dict(a=0x1a1716, b=0x3a2f2a, r=(.45, .72), m=.85, n=15, bump=.4, edge=0x7d6c5f, em=1, wear=.7, dirt=.8),
+    'clay':     dict(a=0x4f2a19, b=0x8b4e2d, r=(.5, .75), m=0, n=8, bump=.4, edge=0xc78a5e, em=0, wear=.6, dirt=.9),
+    'wax':      dict(a=0xa98c60, b=0xe0cba0, r=(.4, .55), m=0, n=8, bump=.2, dirt=.6),
+    'lava':     dict(a=0x120906, b=0x2a130b, r=(.7, .9), m=0, n=2.2, bump=1, glow=0xff5a12, gs=1.0, molten=2.3),
+    'coal':     dict(a=0x0e0a09, b=0x241914, r=(.7, .9), m=0, n=8, bump=1, glow=0xff6a1f, gs=1.0, molten=9),
+    'flame':    dict(a=0x100400, b=0x100400, r=(.9, .9), m=0, n=5, bump=0, glow=0xff8a2c, gs=1.0),
+}
+
+
+class Nodes:
+    def __init__(self, tree):
+        self.t = tree
+
+    def __call__(self, kind, inputs=None, **props):
+        n = self.t.nodes.new(kind)
+        for k, v in props.items():
+            setattr(n, k, v)
+        for k, v in (inputs or {}).items():
+            s = n.inputs[k]
+            if hasattr(v, 'is_output') or isinstance(v, bpy.types.NodeSocket):
+                self.t.links.new(v, s)
+            else:
+                s.default_value = v
+        return n
+
+    def math(self, op, a, b=0.0, c=0.0, clamp=False):
+        return self('ShaderNodeMath', {0: a, 1: b, 2: c}, operation=op, use_clamp=clamp).outputs[0]
+
+    def ramp(self, x, lo, hi):
+        return self('ShaderNodeMapRange', {'Value': x, 'From Min': lo, 'From Max': hi}, clamp=True, interpolation_type='SMOOTHSTEP').outputs[0]
+
+    def mix(self, f, a, b):
+        n = self('ShaderNodeMix', data_type='RGBA')
+        for s, v in ((n.inputs[0], f), (n.inputs[6], a), (n.inputs[7], b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                self.t.links.new(v, s)
+            else:
+                s.default_value = v
+        return n.outputs[2]
+
+    def mixf(self, f, a, b):
+        return self('ShaderNodeMix', {0: f, 2: a, 3: b}, data_type='FLOAT').outputs[0]
+
+
+SOCK = {}
+
+
+def get_surface(name):
+    if name in bpy.data.materials and name in SOCK:
+        return bpy.data.materials[name]
+    d = SURF[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    t.nodes.clear()
+    N = Nodes(t)
+    co = N('ShaderNodeTexCoord').outputs['Object']
+    s = d['n']
+    big = N('ShaderNodeTexNoise', {'Vector': co, 'Scale': s * .35, 'Detail': 3.0}).outputs[0]
+    mid = N('ShaderNodeTexNoise', {'Vector': co, 'Scale': s, 'Detail': 8.0, 'Roughness': .62}).outputs[0]
+    fine = N('ShaderNodeTexNoise', {'Vector': co, 'Scale': s * 5, 'Detail': 4.0}).outputs[0]
+    tone = N.math('ADD', N.math('MULTIPLY', big, .55), N.math('MULTIPLY', mid, .45))
+    tone = N.ramp(tone, .36, .64)
+    col = N.mix(tone, lin(d['a']), lin(d['b']))
+    rough = N.mixf(N.ramp(fine, .35, .65), d['r'][0], d['r'][1])
+    metal = float(d['m'])
+    height = N.math('ADD', N.math('MULTIPLY', mid, .7), N.math('MULTIPLY', fine, .3))
+    if d.get('crack'):
+        warp = N('ShaderNodeVectorMath', {0: co, 1: N('ShaderNodeTexNoise', {'Vector': co, 'Scale': 2.5, 'Detail': 4.0}).outputs[1]}, operation='ADD').outputs[0]
+        vor = N('ShaderNodeTexVoronoi', {'Vector': warp, 'Scale': d['crack']}, feature='DISTANCE_TO_EDGE').outputs[0]
+        gate = N.ramp(N('ShaderNodeTexNoise', {'Vector': co, 'Scale': 1.1}).outputs[0], .46, .58)
+        crack = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(vor, .004, .028)), gate)
+        col = N.mix(N.math('MULTIPLY', crack, .85), col, lin(0x0b0807))
+        height = N.math('SUBTRACT', height, N.math('MULTIPLY', crack, .8))
+    # Grime gathers in cavities, edges get rubbed bright: this is the shared look.
+    ao = N('ShaderNodeAmbientOcclusion', {'Distance': .09}, samples=8, only_local=True).outputs['AO']
+    cav = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(ao, .35, .95)), d.get('dirt', .5))
+    grime = N.mix(.82, col, lin(0x0c0706))
+    col = N.mix(cav, col, grime)
+    if 'edge' in d:
+        bev = N('ShaderNodeBevel', {'Radius': .014}, samples=6).outputs[0]
+        geo = N('ShaderNodeNewGeometry').outputs['Normal']
+        dot = N('ShaderNodeVectorMath', {0: bev, 1: geo}, operation='DOT_PRODUCT').outputs['Value']
+        e = N.ramp(N.math('SUBTRACT', 1.0, dot), .004, .07)
+        e = N.math('MULTIPLY', e, N.ramp(mid, .36, .56))
+        e = N.math('MULTIPLY', N.math('MULTIPLY', e, N.ramp(ao, .55, .9)), d['wear'])
+        col = N.mix(e, col, lin(d['edge']))
+        metal = N.mixf(e, metal, float(d['em']))
+        rough = N.mixf(e, rough, .34 if d['em'] else .6)
+    glow = None
+    if 'glow' in d:
+        g = 1.0
+        if d.get('molten'):
+            w2 = N('ShaderNodeVectorMath', {0: co, 1: N('ShaderNodeTexNoise', {'Vector': co, 'Scale': d['molten'] * .8, 'Detail': 5.0}).outputs[1]}, operation='ADD').outputs[0]
+            vor = N('ShaderNodeTexVoronoi', {'Vector': w2, 'Scale': d['molten']}, feature='DISTANCE_TO_EDGE').outputs[0]
+            g = N.math('ADD', N.math('SUBTRACT', 1.0, N.ramp(vor, .005, .13)), N.math('MULTIPLY', N.ramp(big, .54, .72), .55), clamp=True)
+            height = N.math('SUBTRACT', height, N.math('MULTIPLY', g, .8))
+            hot = N.mix(N.math('POWER', g, 2.0) if g != 1.0 else 1.0, lin(0xc01f04), lin(0xffb33a))
+            glow = N.mix(g, (0, 0, 0, 1), hot)
+        else:
+            glow = N.mix(1.0, (0, 0, 0, 1), lin(d['glow']))
+            if name == 'flame':
+                z = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeTexCoord').outputs['Generated']}).outputs[2]
+                glow = N.mix(N.ramp(z, .05, .8), lin(0xffc860), lin(0xf2480c))
+    bump = N('ShaderNodeBump', {'Height': height, 'Strength': d['bump'], 'Distance': .02 if s < 6 else .007}).outputs[0]
+    bsdf = N('ShaderNodeBsdfPrincipled', {'Base Color': col, 'Roughness': rough, 'Metallic': metal, 'Normal': bump})
+    if glow is not None:
+        t.links.new(glow, bsdf.inputs['Emission Color'])
+        bsdf.inputs['Emission Strength'].default_value = 4 * d['gs']
+    out = N('ShaderNodeOutputMaterial', {'Surface': bsdf.outputs[0]})
+    out.name = 'OUT'
+    emit = N('ShaderNodeEmission')
+    img = N('ShaderNodeTexImage')
+    SOCK[name] = dict(color=col, rough=rough, metal=metal, glow=glow, bsdf=bsdf, out=out, emit=emit, img=img)
+    return m
+
+
+# ---------------------------------------------------------------- baking
+
+def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
+    """UV-unwraps and bakes albedo / normal / roughness / metallic / AO (+ emissive) for one object."""
+    sc = bpy.context.scene
+    os.makedirs(outdir, exist_ok=True)
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    if not ob.data.uv_layers:
+        ob.data.uv_layers.new(name='st')
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=2.2 / size, area_weight=.3)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    sc.render.bake.margin = 6
+    sc.world = sc.world or bpy.data.worlds.new('w')
+    sc.world.light_settings.distance = ao_dist
+    mats = [m.name for m in ob.data.materials]
+    files = {}
+    has_glow = glow and any(SOCK[m]['glow'] is not None for m in mats)
+    for ch in ['color', 'normal', 'rough', 'metal', 'ao'] + (['glow'] if has_glow else []):
+        im = bpy.data.images.new(f'{name}_{ch}', size, size, alpha=False)
+        im.colorspace_settings.name = 'sRGB' if ch in ('color', 'glow') else 'Non-Color'
+        for m in mats:
+            k = SOCK[m]
+            t = bpy.data.materials[m].node_tree
+            k['img'].image = im
+            t.nodes.active = k['img']
+            if ch in ('normal', 'ao'):
+                t.links.new(k['bsdf'].outputs[0], k['out'].inputs['Surface'])
+            else:
+                src = k[ch]
+                e = k['emit'].inputs['Color']
+                for l in list(e.links):
+                    t.links.remove(l)
+                if isinstance(src, bpy.types.NodeSocket):
+                    t.links.new(src, e)
+                else:
+                    x = float(src or 0)
+                    e.default_value = (x, x, x, 1)
+                t.links.new(k['emit'].outputs[0], k['out'].inputs['Surface'])
+        sc.cycles.samples = samples if ch != 'ao' else 24
+        bpy.ops.object.bake(type={'normal': 'NORMAL', 'ao': 'AO'}.get(ch, 'EMIT'))
+        p = os.path.join(outdir, f'{name}_{ch}.png')
+        im.filepath_raw = p
+        im.file_format = 'PNG'
+        im.save()
+        files[ch] = p
+    return files
+
+
+def baked_material(name, files, glow_strength=1.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    b = t.nodes['Principled BSDF']
+    def tex(ch):
+        n = t.nodes.new('ShaderNodeTexImage')
+        n.image = bpy.data.images.load(files[ch], check_existing=True)
+        n.image.colorspace_settings.name = 'sRGB' if ch in ('color', 'glow') else 'Non-Color'
+        return n.outputs[0]
+    t.links.new(tex('color'), b.inputs['Base Color'])
+    t.links.new(tex('rough'), b.inputs['Roughness'])
+    t.links.new(tex('metal'), b.inputs['Metallic'])
+    nm = t.nodes.new('ShaderNodeNormalMap')
+    t.links.new(tex('normal'), nm.inputs['Color'])
+    t.links.new(nm.outputs[0], b.inputs['Normal'])
+    if 'glow' in files:
+        t.links.new(tex('glow'), b.inputs['Emission Color'])
+        b.inputs['Emission Strength'].default_value = glow_strength
+    return m
+
+
+def use_baked(ob, mat):
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    ob.data.polygons.foreach_set('material_index', [0] * len(ob.data.polygons))
+    ob.data.update()
+
+
+# ---------------------------------------------------------------- rig
+
+def make_rig(bones, name='rig'):
+    """bones: name -> (parent, head). Each bone points up so rest rotations stay simple."""
+    arm = bpy.data.armatures.new(name)
+    a = bpy.data.objects.new(name, arm)
+    bpy.context.collection.objects.link(a)
+    bpy.context.view_layer.objects.active = a
+    bpy.ops.object.mode_set(mode='EDIT')
+    for b, (par, head) in bones.items():
+        e = arm.edit_bones.new(b)
+        e.head = head
+        e.tail = Vector(head) + Vector((0, 0, .1))
+        if par:
+            e.parent = arm.edit_bones[par]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return a
+
+
+def bind(ob, rig):
+    ob.parent = rig
+    m = ob.modifiers.new('rig', 'ARMATURE')
+    m.object = rig
+
+
+def apply_pose(rig, pose, offset=(0, 0, 0), root='hips'):
+    """pose: bone -> Quaternion in model axes, relative to the parent's motion."""
+    for pb in rig.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        rest = pb.bone.matrix_local.to_quaternion()
+        q = pose.get(pb.name, Quaternion())
+        pb.rotation_quaternion = rest.inverted() @ q @ rest
+        pb.location = rest.inverted() @ Vector(offset) if pb.name == root else (0, 0, 0)
+    bpy.context.view_layer.update()
+
+
+def export_usdz(objs, path):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.ops.wm.usd_export(filepath=path, selected_objects_only=True, export_animation=False, export_armatures=True,
+                          only_deform_bones=False, convert_orientation=True, export_global_forward_selection='NEGATIVE_Z',
+                          export_global_up_selection='Y', root_prim_path='/root', export_textures_mode='NEW',
+                          generate_preview_surface=True, export_custom_properties=False)
+
+
+# ---------------------------------------------------------------- preview from the game camera
+
+def game_camera(target=(0, 0, 0), height_units=545, fov=25, res=(1280, 592)):
+    """45 degree azimuth, 30 degree elevation, looking toward +x,+y: the in-game view."""
+    sc = bpy.context.scene
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    bpy.context.collection.objects.link(cam)
+    cam.data.sensor_fit = 'VERTICAL'
+    cam.data.angle = math.radians(fov)
+    dist = height_units * UNIT / 2 / math.tan(math.radians(fov) / 2)
+    el = math.radians(30)
+    d = Vector((math.cos(el) * math.sqrt(.5), math.cos(el) * math.sqrt(.5), -math.sin(el)))
+    cam.location = Vector(target) - d * dist
+    cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+    sc.camera = cam
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    return cam
+
+
+def light(kind, loc, color, energy, **kw):
+    l = bpy.data.lights.new('l', kind)
+    l.color = lin(color)[:3]
+    l.energy = energy
+    for k, v in kw.items():
+        setattr(l, k, v)
+    o = bpy.data.objects.new('l', l)
+    o.location = loc
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def world(color, strength):
+    w = bpy.data.worlds.new('world')
+    w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = lin(color)
+    w.node_tree.nodes['Background'].inputs[1].default_value = strength
+    bpy.context.scene.world = w
+
+
+def render(path, samples=48):
+    sc = bpy.context.scene
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = True
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)

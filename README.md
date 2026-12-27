@@ -67,7 +67,7 @@ Download `HellKnight.ipa` from the repo's **Releases → latest** page, then sid
 - Sideloadly
 - TrollStore (on supported iOS versions, no re-signing needed)
 
-Requires iOS 15 or later.
+Requires iOS 18 or later.
 
 ## Character art
 

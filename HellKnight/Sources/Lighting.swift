@@ -91,6 +91,25 @@ extension GameScene {
         let pal = Palette.of(runData.depth)
         let b = room.bounds
         let tint = pal.ember.scaled(0.5)
+        if let s = stage {
+            // Thin smoke lying on the floor, drifting slowly under everyone's knees.
+            for i in 0..<5 {
+                let w = rnd(420, 640)
+                let f = SKSpriteNode(texture: Tex.fog(), size: CGSize(width: w, height: w * 0.7))
+                f.position = CGPoint(x: rnd(b.minX, b.maxX), y: rnd(b.minY, b.maxY))
+                f.zRotation = rnd(0, 6)
+                f.color = tint
+                f.colorBlendFactor = 1
+                f.blendMode = .add
+                f.alpha = 0.3
+                f.zPosition = 1.6
+                world.addChild(f)
+                s.flat(f, raise: 10 + CGFloat(i) * 4)
+                let d = CGPoint(angle: rnd(0, 6), length: rnd(70, 150)), t = TimeInterval(rnd(9, 16))
+                f.run(.repeatForever(.sequence([.moveBy(x: d.x, y: d.y, duration: t), .moveBy(x: -d.x, y: -d.y, duration: t)])))
+            }
+            return
+        }
         for _ in 0..<7 {
             let f = SKSpriteNode(texture: Tex.fog(), size: CGSize(width: rnd(500, 800), height: rnd(260, 380)))
             let g = CGPoint(x: rnd(b.minX, b.maxX), y: rnd(b.minY, b.maxY))

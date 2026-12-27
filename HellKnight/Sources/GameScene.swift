@@ -75,8 +75,14 @@ final class GameScene: BaseScene {
         layoutUI()
         enter3D(view)
         buildRoom()
+        if shot == nil {
+            NotificationCenter.default.addObserver(self, selector: #selector(leftApp), name: UIApplication.willResignActiveNotification, object: nil)
+        }
         hud.fade(to: 0, duration: 0.6) {}
     }
+
+    /// A call or a swipe home mid-fight shouldn't cost a life.
+    @objc private func leftApp() { showPause() }
 
     /// With the 3D renderer on, the 2D world keeps simulating but is no longer drawn.
     private func enter3D(_ view: SKView) {

@@ -47,7 +47,7 @@ enum Paint {
             m.blending = .transparent(opacity: .init(scale: 1, texture: .init(r)))
         } else {
             m.color = .init(tint: tint)
-            m.blending = .transparent(opacity: 1)
+            m.blending = .transparent(opacity: .init(scale: 1))
         }
         return m
     }

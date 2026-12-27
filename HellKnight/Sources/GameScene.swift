@@ -33,7 +33,7 @@ final class GameScene: BaseScene {
     let lightLayer = SKEffectNode()
     let lightBase = SKSpriteNode(color: .white, size: CGSize(width: 10, height: 10))
     let fogLayer = SKNode()
-    var playerLight: SKSpriteNode?
+    var playerLight: GroundLight?
     var camBaseScale: CGFloat = 1
     var zoomPunch: CGFloat = 0
     var shot: String?

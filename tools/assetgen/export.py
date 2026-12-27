@@ -24,11 +24,24 @@ def finish(files, size):
     return out
 
 
+REUSE = False
+
+
+def maps(ob, name, size, work):
+    """Bakes, or with --reuse picks up the maps of an earlier bake (UVs are deterministic)."""
+    chans = ('color', 'normal', 'rough', 'metal', 'glow')
+    done = {c: os.path.join(work, f'{name}_{c}.jpg') for c in chans if os.path.exists(os.path.join(work, f'{name}_{c}.jpg'))}
+    if REUSE and len(done) >= 4:
+        unwrap(ob, size)
+        return done
+    return finish(bake(ob, name, size, work), size)
+
+
 def character(mod, name, size, work):
     reset()
     ob = mod.build().object(name)
     n = tris(ob)
-    files = finish(bake(ob, name, size, work), size)
+    files = maps(ob, name, size, work)
     use_baked(ob, baked_material(name, files, 3.0))
     rig = make_rig(mod.BONES)
     bind(ob, rig)
@@ -58,7 +71,7 @@ def probe_kit(size, work):
     put(cinder.pillar(), (1.7, .9, 0)); put(cinder.urn(), (1.7, -.6, 0))
     ob = m.object('probe_kit')
     n = tris(ob)
-    files = finish(bake(ob, 'probe_kit', size, work), size)
+    files = maps(ob, 'probe_kit', size, work)
     use_baked(ob, baked_material('probe_kit', files, 3.0))
     path = os.path.join(OUT, 'probe_kit.usdz')
     export_usdz([ob], path)
@@ -68,7 +81,9 @@ def probe_kit(size, work):
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('assets', nargs='+'); a.add_argument('--work', required=True); a.add_argument('--size', type=int, default=1024)
+    a.add_argument('--reuse', action='store_true')
     a = a.parse_args()
+    REUSE = a.reuse
     for x in a.assets:
         t = time.time()
         n, p = probe_kit(a.size, a.work) if x == 'probe_kit' else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)

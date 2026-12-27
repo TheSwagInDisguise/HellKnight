@@ -432,10 +432,7 @@ def get_surface(name):
 
 # ---------------------------------------------------------------- baking
 
-def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
-    """UV-unwraps and bakes albedo / normal / roughness / metallic / AO (+ emissive) for one object."""
-    sc = bpy.context.scene
-    os.makedirs(outdir, exist_ok=True)
+def unwrap(ob, size):
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
@@ -445,6 +442,13 @@ def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
         bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=2.2 / size, area_weight=.3)
         bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def bake(ob, name, size, outdir, ao_dist=.35, samples=12, glow=True):
+    """UV-unwraps and bakes albedo / normal / roughness / metallic / AO (+ emissive) for one object."""
+    sc = bpy.context.scene
+    os.makedirs(outdir, exist_ok=True)
+    unwrap(ob, size)
     sc.render.bake.margin = 6
     sc.world = sc.world or bpy.data.worlds.new('w')
     sc.world.light_settings.distance = ao_dist
@@ -554,7 +558,7 @@ def export_usdz(objs, path):
     bpy.ops.wm.usd_export(filepath=path, selected_objects_only=True, export_animation=False, export_armatures=True,
                           only_deform_bones=False, convert_orientation=True, export_global_forward_selection='NEGATIVE_Z',
                           export_global_up_selection='Y', root_prim_path='/root', export_textures_mode='NEW',
-                          generate_preview_surface=True, export_custom_properties=False)
+                          generate_preview_surface=True, convert_world_material=False, export_lights=False, export_cameras=False, export_custom_properties=False)
 
 
 # ---------------------------------------------------------------- preview from the game camera

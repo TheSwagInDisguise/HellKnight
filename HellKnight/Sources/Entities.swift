@@ -187,6 +187,7 @@ final class Pickup: SKNode {
 
     var isCoin: Bool { reward == nil }
     private(set) var up = Billboard()
+    private(set) var pedestal: SKSpriteNode?
 
     init(reward: Reward?, coinValue: Int = 0, price: Int = 0, depth: Int = 0, invisible: Bool = false) {
         self.reward = reward
@@ -219,6 +220,7 @@ final class Pickup: SKNode {
                 let ped = SKSpriteNode(texture: Tex.pedestal(depth), size: CGSize(width: 64, height: 56))
                 ped.anchorPoint = CGPoint(x: 0.5, y: 0.05)
                 up.addChild(ped)
+                pedestal = ped
                 iconY = 78
             }
             let halo = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: 80, height: 80))

@@ -56,7 +56,9 @@ final class Actor3D {
     weak var owner: Enemy?
     var isPlayer = false
     var size: Float = 1
-    var drop: Float = 0
+    var bulk: Float = 1
+    /// Height above the floor: falling into pits, wisps floating, bosses leaping.
+    var lift: Float = 0
 
     private let model: ModelEntity
     /// Stands in for the body during colour flashes. Swapping the body's own materials doesn't reliably undo.
@@ -68,7 +70,7 @@ final class Actor3D {
     private let parentModel: [simd_quatf]
     private let slot: [Int]                   // skeleton joint -> clip joint
     private let rootJoint: Int
-    private let base: [any RealityKit.Material]
+    private var base: [any RealityKit.Material]
     private var yaw: Float
     private var clip = ""
     private var idleClock: Float = Float.random(in: 0...2)
@@ -78,9 +80,19 @@ final class Actor3D {
     private var from: [simd_quatf], fromOff = SIMD3<Float>.zero
     private var cur: [simd_quatf], curOff = SIMD3<Float>.zero
     private var flash = -1
+    private var flashColor = UIColor.white
     private var lastAlpha: Float = 1
 
     private static var templates: [String: Entity] = [:]
+
+    /// Loads models ahead of the fight so nothing hitches mid-swing, and lets go of the ones this room can't use.
+    static func preload(_ names: [String]) {
+        for k in templates.keys where !names.contains(k) { templates[k] = nil }
+        for n in names where templates[n] == nil {
+            templates[n] = try? Entity.load(named: n)
+            _ = ClipSet.get(n)
+        }
+    }
 
     static func skinned(_ e: Entity) -> ModelEntity? {
         if let m = e as? ModelEntity, !m.jointNames.isEmpty { return m }
@@ -127,31 +139,45 @@ final class Actor3D {
         entity.addChild(flashBody)
     }
 
+    /// Recolours the glowing parts (wisps burn in their realm's colour).
+    func ignite(_ c: UIColor) {
+        base = base.map { b in
+            guard var p = b as? PhysicallyBasedMaterial else { return b }
+            p.emissiveColor = .init(color: c, texture: p.emissiveColor.texture)
+            p.emissiveIntensity = 1.5
+            return p
+        }
+        model.model?.materials = base
+    }
+
     func move(to g: CGPoint, yaw a: CGFloat, sharp: Bool, _ dt: Float) {
         var d = Float(a) - yaw
         while d > .pi { d -= 2 * .pi }
         while d < -.pi { d += 2 * .pi }
         yaw += d * (1 - expf(-dt * (sharp ? 45 : 16)))
-        entity.position = Ground.p(g) + SIMD3(0, drop, 0)
+        entity.position = Ground.p(g) + SIMD3(0, lift, 0)
         entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
         entity.scale = SIMD3(repeating: size)
     }
 
     /// Mirrors the sprite's alpha and its colour flashes (hit white, windup red).
-    func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false, plain: Bool = false) {
+    func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false, plain: Bool = false, status: UIColor? = nil) {
         if abs(alpha - lastAlpha) > 0.01 {
             lastAlpha = alpha
             if alpha > 0.985 { entity.components.remove(OpacityComponent.self) } else { entity.components.set(OpacityComponent(opacity: alpha)) }
         }
-        let f = plain ? 0 : max(pulse ? 5 : 0, Int(min(1, max(0, s.colorBlendFactor)) * 8))
-        guard f != flash else { return }
+        let hit = plain ? 0 : Int(min(1, max(0, s.colorBlendFactor)) * 8)
+        let f = plain ? 0 : max(pulse ? 5 : 0, hit, status == nil ? 0 : 2)
+        let c = hit > 0 ? s.color : (pulse ? .white : status ?? .white)
+        guard f != flash || (f > 0 && c != flashColor) else { return }
         flash = f
+        flashColor = c
         model.isEnabled = f == 0
         flashBody.isEnabled = f > 0
         guard f > 0 else { return }
         twin?.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
-            p.emissiveColor = .init(color: s.colorBlendFactor > 0.05 ? s.color : .white)
+            p.emissiveColor = .init(color: c)
             p.emissiveIntensity = Float(f) / 8 * 0.28
             return p
         }

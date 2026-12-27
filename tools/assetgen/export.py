@@ -1,12 +1,12 @@
 """Bakes textures and writes game-ready USDZ files.
 
     python export.py <asset ...> --work <dir> [--size 1024]
-Assets: knight, imp, cinder_kit, cinder_props
+Assets: knight, imp, archer, brute, wisp, priest, gorrath, vexis, malphor, knight_pike, knight_fists, and the room kits
 """
 import argparse, os, sys, time
 from PIL import Image
 from lib import *
-import knight, imp, cinder
+import knight, imp, cinder, foes, bosses, realms
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../HellKnight/Models3D')
 
@@ -37,13 +37,13 @@ def maps(ob, name, size, work):
     return finish(bake(ob, name, size, work), size)
 
 
-def character(mod, name, size, work):
+def character(bones, build, name, size, work):
     reset()
-    ob = mod.build().object(name)
+    ob = build().object(name)
     n = tris(ob)
     files = maps(ob, name, size, work)
     use_baked(ob, baked_material(name, files, 3.0))
-    rig = make_rig(mod.BONES)
+    rig = make_rig(bones)
     bind(ob, rig)
     path = os.path.join(OUT, name + '.usdz')
     export_usdz([rig, ob], path)
@@ -88,7 +88,9 @@ def kit(parts, name, size, work):
     return n, path
 
 
-KITS = {'cinder_kit': (cinder.KIT, 2048), 'cinder_props': (cinder.PROPS, 1024)}
+CHARS = {'knight': (knight.BONES, knight.build), 'imp': (imp.BONES, imp.build), **foes.MODELS, **bosses.MODELS}
+SIZE = {'gorrath': 2048, 'vexis': 2048, 'malphor': 2048}
+KITS = {'cinder_kit': (cinder.KIT, 2048), **realms.KITS}
 
 
 if __name__ == '__main__':
@@ -99,5 +101,5 @@ if __name__ == '__main__':
     REUSE = a.reuse
     for x in a.assets:
         t = time.time()
-        n, p = kit(KITS[x][0], x, KITS[x][1], a.work) if x in KITS else character({'knight': knight, 'imp': imp}[x], x, a.size, a.work)
+        n, p = kit(KITS[x][0], x, KITS[x][1], a.work) if x in KITS else character(*CHARS[x], x, SIZE.get(x, a.size), a.work)
         print(f'EXPORTED {x}: {n} tris, {os.path.getsize(p) / 1e6:.2f} MB, {time.time() - t:.0f}s')

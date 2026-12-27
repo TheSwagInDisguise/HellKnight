@@ -9,7 +9,7 @@ import numpy as np
 from lib import v3, unit          # loads bpy, which provides mathutils
 from mathutils import Quaternion, Vector
 from rigpose import Solver, euler, rot, frame_quat
-import knight, imp
+import knight, imp, foes, bosses, foeclips
 
 FPS = 30
 
@@ -229,12 +229,16 @@ IMP_DEATH = [
 ]
 IMP = {'idle': (1.3, True, i_idle), 'run': (.56, True, i_run), 'attack': (.70, False, IMP_ATTACK), 'hurt': (.20, False, IMP_HURT), 'death': (.55, False, IMP_DEATH)}
 
-SETS = {'knight': (knight, KNIGHT, knight_pose), 'imp': (imp, IMP, imp_pose)}
+PIKE, FISTS = foeclips.knight_sets(sys.modules[__name__])
+SETS = {'knight': (knight.BONES, KNIGHT, knight_pose), 'imp': (imp.BONES, IMP, imp_pose), 'knight_pike': (knight.BONES, PIKE, knight_pose), 'knight_fists': (knight.BONES, FISTS, knight_pose)}
+for _n, (_b, _f) in {**foes.MODELS, **bosses.MODELS}.items():
+    if _n not in SETS:
+        SETS[_n] = (_b, getattr(foeclips, _n.upper()), foeclips.pose)
 
 
 def poses(name, clip):
-    mod, clips, fn = SETS[name]
-    s = Solver(mod.BONES)
+    bones, clips, fn = SETS[name]
+    s = Solver(bones)
     dur, loop, src = clips[clip]
     n = max(2, round(dur * FPS) + (0 if loop else 1))
     if dur < .3 and loop:
@@ -246,8 +250,8 @@ def poses(name, clip):
 
 
 def export(name, outdir):
-    mod, clips, _ = SETS[name]
-    joints = list(mod.BONES)
+    bones, clips, _ = SETS[name]
+    joints = list(bones)
     out = {'joints': joints, 'root': 'hips', 'clips': {}}
     for c, (dur, loop, _s) in clips.items():
         R, O, prev = [], [], {}
@@ -268,5 +272,5 @@ def export(name, outdir):
 
 
 if __name__ == '__main__':
-    for n in SETS:
+    for n in sys.argv[2:] or SETS:
         export(n, sys.argv[1])

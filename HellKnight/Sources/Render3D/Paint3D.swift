@@ -177,9 +177,16 @@ final class Board {
 enum Kit {
     private static var pieces: [String: Entity] = [:]
 
-    static func load() {
-        guard pieces.isEmpty else { return }
-        for file in ["cinder_kit", "cinder_props"] {
+    private static var realm = -1
+
+    /// Each depth has its own set of pieces; only the current one stays in memory.
+    static func load(_ depth: Int) {
+        let d = min(max(depth, 0), 2)
+        guard d != realm else { return }
+        realm = d
+        pieces = [:]
+        let set = ["cinder", "ossuary", "abyss"][d]
+        for file in [set + "_kit", set + "_props"] {
             guard let e = try? Entity.load(named: file) else {
                 print("KIT missing \(file)")
                 continue
@@ -216,7 +223,6 @@ enum Kit {
 
     /// Joins many placed pieces into one mesh, so a chunk of room costs one draw instead of dozens.
     static func merged(_ items: [(piece: String, at: float4x4)]) -> ModelEntity? {
-        load()
         var pos: [SIMD3<Float>] = [], nor: [SIMD3<Float>] = [], uv: [SIMD2<Float>] = [], idx: [UInt32] = []
         var tan: [SIMD3<Float>] = [], bit: [SIMD3<Float>] = []
         var mats: [any RealityKit.Material] = []
@@ -271,7 +277,6 @@ enum Kit {
     }
 
     static func piece(_ n: String) -> Entity {
-        load()
         let holder = Entity()
         if let p = pieces[n] {
             holder.addChild(p.clone(recursive: true))

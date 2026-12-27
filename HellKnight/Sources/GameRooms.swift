@@ -44,7 +44,7 @@ extension GameScene {
         let slice = shot == "slice"
         room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && chance(0.5))
         resetLights()
-        stage?.reset(pal, depth: runData.depth)
+        stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, bossRoom: type == .boss)
         drawRoom(pal)
         stage?.buildFloor(room, hash: cellHash)
         if let s = stage { spikes.forEach(s.addSpikes) }
@@ -411,7 +411,7 @@ extension GameScene {
 
     /// Adds an upright prop (billboard) with a ground shadow.
     @discardableResult
-    private func addProp(_ tex: SKTexture, size: CGSize, at p: CGPoint, anchorY: CGFloat = 0.06, model: String? = nil) -> SKNode {
+    private func addProp(_ tex: SKTexture, size: CGSize, at p: CGPoint, anchorY: CGFloat = 0.06, model: String? = nil, yaw: CGFloat? = nil) -> SKNode {
         let n = SKNode()
         n.position = p
         n.zPosition = depthZ(p)
@@ -427,7 +427,7 @@ extension GameScene {
         world.addChild(n)
         if let s = stage {
             if let m = model {
-                s.fixed(m, at: p, yaw: rnd(0, 6))
+                s.fixed(m, at: p, yaw: yaw ?? rnd(0, 6))
             } else {
                 s.board(sp, at: { p }, alive: { [weak n] in n?.parent != nil })
             }
@@ -504,11 +504,11 @@ extension GameScene {
                 room.pillars.append(Pillar(pos: p, r: 14, blocksShots: false))
             case "F":
                 room.pillars.append(Pillar(pos: p, r: 44, blocksShots: false))
-                addProp(Tex.fountain(d), size: CGSize(width: 140, height: 130), at: p, anchorY: 0.08)
+                addProp(Tex.fountain(d), size: CGSize(width: 140, height: 130), at: p, anchorY: 0.08, model: "fountain", yaw: 0)
                 addLight(at: p, height: 40, radius: 380, color: UIColor(hex: 0xff5060), alpha: 0.7, flicker: true)
             case "A":
                 room.pillars.append(Pillar(pos: p, r: 40, blocksShots: false))
-                addProp(Tex.altar(d), size: CGSize(width: 130, height: 110), at: p, anchorY: 0.06)
+                addProp(Tex.altar(d), size: CGSize(width: 130, height: 110), at: p, anchorY: 0.06, model: "altar", yaw: 0)
                 addLight(at: p, height: 40, radius: 380, color: Reward.altar.color, alpha: 0.8, flicker: true)
                 for k in 0..<3 {
                     addFlames(at: p, height: 0, size: CGSize(width: 8, height: 13))

@@ -310,6 +310,48 @@ SURF = {
     'membrane': dict(a=0x5a0d0a, b=0xa82214, r=(.5, .7), m=0, n=9, bump=.5, edge=0xe05a2c, em=0, wear=.6, dirt=.5),
     'redglow':  dict(a=0x2a0000, b=0x400000, r=(.4, .5), m=0, n=5, bump=0, glow=0xff2a14, gs=1.0),
     'eyeglow':  dict(a=0x2a1500, b=0x402000, r=(.4, .5), m=0, n=5, bump=0, glow=0xffc53a, gs=1.0),
+    # the rest of the bestiary
+    'greencloth': dict(a=0x16281b, b=0x3a5a42, r=(.8, .95), m=0, n=34, bump=.5, edge=0x6f9668, em=0, wear=.5, dirt=.7),
+    'oldbone':  dict(a=0x7b6c4c, b=0xcfc19a, r=(.45, .72), m=0, n=11, bump=.5, edge=0xf0e6c8, em=0, wear=.55, dirt=1.0, crack=2.2),
+    'wood':     dict(a=0x2a170c, b=0x5e3a1e, r=(.5, .75), m=0, n=20, bump=.5, edge=0x9a6c40, em=0, wear=.6, dirt=.7),
+    'string':   dict(a=0x9a9078, b=0xcfc6aa, r=(.7, .9), m=0, n=30, bump=.1),
+    'hide':     dict(a=0x3a2150, b=0x7c4c9c, r=(.45, .7), m=0, n=9, bump=.8, edge=0xbb8cd4, em=0, wear=.6, dirt=.9),
+    'fur':      dict(a=0x21142c, b=0x4c3060, r=(.85, .98), m=0, n=44, bump=1, edge=0x7c5698, em=0, wear=.5, dirt=.7),
+    'purplecloth': dict(a=0x28123f, b=0x643398, r=(.7, .9), m=0, n=30, bump=.5, edge=0xa06cd6, em=0, wear=.5, dirt=.8),
+    'palecloth': dict(a=0x6d6250, b=0xb0a486, r=(.75, .9), m=0, n=30, bump=.4, edge=0xd8ceb0, em=0, wear=.4, dirt=.9),
+    'charskin': dict(a=0x140d0b, b=0x33211a, r=(.55, .8), m=0, n=9, bump=1, edge=0x6a4030, em=0, wear=.5, dirt=.6, glow=0xff5a12, gs=1, molten=5.5, vein=.05, fill=.25),
+    'blackiron': dict(a=0x231d1d, b=0x4d4140, r=(.38, .62), m=.9, n=10, bump=.5, edge=0x94796a, em=1, wear=.8, dirt=.8),
+    'kingsteel': dict(a=0x1d2147, b=0x424b8e, r=(.26, .46), m=.95, n=11, bump=.25, edge=0x98a2e0, em=1, wear=.8, dirt=.7),
+    'silver':   dict(a=0x5c5a72, b=0xa8a6c4, r=(.24, .42), m=1, n=15, bump=.15, edge=0xe8e6ff, em=1, wear=.8, dirt=.9),
+    'nightcloth': dict(a=0x12122e, b=0x2b2d62, r=(.7, .9), m=0, n=36, bump=.5, edge=0x3c3e78, em=0, wear=.5, dirt=.5),
+    'greenglow': dict(a=0x0a2000, b=0x103000, r=(.4, .5), m=0, n=5, bump=0, glow=0x55d828, gs=1),
+    'pinkglow': dict(a=0x200014, b=0x300020, r=(.4, .5), m=0, n=5, bump=0, glow=0xf02ca0, gs=1),
+    'violetglow': dict(a=0x0a0424, b=0x140a38, r=(.4, .5), m=0, n=5, bump=0, glow=0x7a50ff, gs=1),
+    'emberglow': dict(a=0x200800, b=0x301000, r=(.4, .5), m=0, n=5, bump=0, glow=0xff6010, gs=1),
+    'soulfire': dict(a=0x050505, b=0x0a0a0a, r=(.9, .95), m=0, n=4, bump=0, glow=0xffffff, gs=1),
+    'soulhot':  dict(a=0x050505, b=0x0a0a0a, r=(.9, .95), m=0, n=4, bump=0, glow=0xffffff, gs=1),
+    'bloodpool': dict(a=0x2a0204, b=0x5c060a, r=(.10, .22), m=0, n=6, bump=.15, glow=0x6a0408, gs=1),
+    # Ossuary Wastes
+    'mossstone': dict(a=0x24271d, b=0x54573f, r=(.62, .9), m=0, n=3.0, bump=1, edge=0x8a8c68, em=0, wear=.45, dirt=1, crack=1.5),
+    'mossstonelt': dict(a=0x34382a, b=0x6c6e52, r=(.6, .88), m=0, n=3.6, bump=.9, edge=0xa6a680, em=0, wear=.5, dirt=1, crack=1.2),
+    'gravedirt': dict(a=0x0d0f09, b=0x1f2116, r=(.9, .98), m=0, n=9, bump=.7, dirt=.4),
+    'root':     dict(a=0x1c140c, b=0x43331f, r=(.8, .95), m=0, n=18, bump=.8, edge=0x6c5638, em=0, wear=.4, dirt=.7),
+    'mossrug':  dict(a=0x10190f, b=0x29402a, r=(.88, .98), m=0, n=22, bump=.6, edge=0x4a6440, em=0, wear=.5, dirt=.95),
+    'oldbrass': dict(a=0x3a3a1a, b=0x7c7a3e, r=(.4, .65), m=.9, n=14, bump=.3, edge=0xc0bc78, em=1, wear=.6, dirt=1),
+    'rustiron': dict(a=0x1c1710, b=0x43372a, r=(.55, .82), m=.7, n=13, bump=.6, edge=0x86755c, em=.8, wear=.6, dirt=.9),
+    'bonepot':  dict(a=0x5c553f, b=0x9c9272, r=(.55, .8), m=0, n=8, bump=.5, edge=0xccc4a0, em=0, wear=.6, dirt=.95),
+    'soulpool': dict(a=0x07100a, b=0x12241a, r=(.5, .8), m=0, n=2.2, bump=.6, glow=0x55d828, gs=1, molten=1.2, vein=.26, hot0=0x0c4a10, hot1=0x4fd024),
+    'gravelight': dict(a=0x070c06, b=0x101a0e, r=(.7, .9), m=0, n=8, bump=1, glow=0x55d828, gs=1, molten=7, hot0=0x0c4a10, hot1=0x48c422),
+    'soulflame': dict(a=0x040804, b=0x040804, r=(.9, .9), m=0, n=5, bump=0, glow=0x58d82a, gs=1),
+    # Abyssal Throne
+    'nightstone': dict(a=0x14141f, b=0x2d2c42, r=(.16, .36), m=.1, n=2.4, bump=.25, edge=0x6c6a94, em=0, wear=.5, dirt=.6, crack=.7),
+    'nightstonelt': dict(a=0x222134, b=0x434160, r=(.18, .38), m=.1, n=2.8, bump=.25, edge=0x8a88b6, em=0, wear=.5, dirt=.6, crack=.6),
+    'voidmortar': dict(a=0x05050c, b=0x0e0e1a, r=(.8, .95), m=0, n=9, bump=.3, dirt=.4),
+    'kingiron': dict(a=0x1a1b2c, b=0x3c3e5c, r=(.32, .55), m=.9, n=14, bump=.3, edge=0x9698c8, em=1, wear=.7, dirt=.7),
+    'nightrug': dict(a=0x0d0c22, b=0x24225a, r=(.85, .97), m=0, n=22, bump=.5, edge=0x4a4890, em=0, wear=.5, dirt=.9),
+    'voidpool': dict(a=0x06040f, b=0x120c26, r=(.3, .6), m=0, n=2.2, bump=.5, glow=0x7a50ff, gs=1, molten=1.1, vein=.24, hot0=0x260c78, hot1=0x7a48ff),
+    'starlight': dict(a=0x05040c, b=0x0e0a1e, r=(.4, .7), m=0, n=8, bump=.4, glow=0x7a50ff, gs=1, molten=6, hot0=0x200a68, hot1=0x7446f4),
+    'voidflame': dict(a=0x06040c, b=0x06040c, r=(.9, .9), m=0, n=5, bump=0, glow=0x7c54ff, gs=1),
     # Cinder Halls
     'basalt':   dict(a=0x2a2422, b=0x57493f, r=(.6, .88), m=0, n=3.2, bump=.9, edge=0x8d7763, em=0, wear=.55, dirt=.95, crack=1.6),
     'basaltlt': dict(a=0x3a302b, b=0x6d5b4d, r=(.55, .85), m=0, n=3.6, bump=.8, edge=0xa58c74, em=0, wear=.6, dirt=.95, crack=1.2),
@@ -317,7 +359,7 @@ SURF = {
     'iron':     dict(a=0x1a1716, b=0x3a2f2a, r=(.45, .72), m=.85, n=15, bump=.4, edge=0x7d6c5f, em=1, wear=.7, dirt=.8),
     'clay':     dict(a=0x4f2a19, b=0x8b4e2d, r=(.5, .75), m=0, n=8, bump=.4, edge=0xc78a5e, em=0, wear=.6, dirt=.9),
     'wax':      dict(a=0xa98c60, b=0xe0cba0, r=(.4, .55), m=0, n=8, bump=.2, dirt=.6),
-    'lava':     dict(a=0x120906, b=0x2a130b, r=(.7, .9), m=0, n=2.2, bump=1, glow=0xff5a12, gs=1.0, molten=1.35, crack=.2),
+    'lava':     dict(a=0x120906, b=0x2a130b, r=(.7, .9), m=0, n=2.2, bump=1, glow=0xff5a12, gs=1.0, molten=1.35, vein=.2),
     'coal':     dict(a=0x0e0a09, b=0x241914, r=(.7, .9), m=0, n=8, bump=1, glow=0xff6a1f, gs=1.0, molten=9),
     'flame':    dict(a=0x100400, b=0x100400, r=(.9, .9), m=0, n=5, bump=0, glow=0xff8a2c, gs=1.0),
 }
@@ -409,12 +451,15 @@ def get_surface(name):
         if d.get('molten'):
             w2 = N('ShaderNodeVectorMath', {0: co, 1: N('ShaderNodeTexNoise', {'Vector': co, 'Scale': d['molten'] * .8, 'Detail': 5.0}).outputs[1]}, operation='ADD').outputs[0]
             vor = N('ShaderNodeTexVoronoi', {'Vector': w2, 'Scale': d['molten']}, feature='DISTANCE_TO_EDGE').outputs[0]
-            g = N.math('ADD', N.math('SUBTRACT', 1.0, N.ramp(vor, .005, d.get('crack', .13))), N.math('MULTIPLY', N.ramp(big, .54, .72), .55), clamp=True)
+            g = N.math('ADD', N.math('SUBTRACT', 1.0, N.ramp(vor, .005, d.get('vein', .13))), N.math('MULTIPLY', N.ramp(big, .54, .72), d.get('fill', .55)), clamp=True)
             height = N.math('SUBTRACT', height, N.math('MULTIPLY', g, .8))
-            hot = N.mix(N.math('POWER', g, 2.0) if g != 1.0 else 1.0, lin(0x8a1402), lin(0xf55a10))      # the engine's exposure lifts these towards yellow, so they start red
+            hot = N.mix(N.math('POWER', g, 2.0) if g != 1.0 else 1.0, lin(d.get('hot0', 0x8a1402)), lin(d.get('hot1', 0xf55a10)))      # the engine's exposure lifts these towards yellow, so they start red
             glow = N.mix(g, (0, 0, 0, 1), hot)
         else:
             glow = N.mix(1.0, (0, 0, 0, 1), lin(d['glow']))
+            if name == 'soulfire':      # brighter wisps over a dimmer body, so the tinted fire still has shape
+                f = N('ShaderNodeTexNoise', {'Vector': co, 'Scale': 6.5, 'Detail': 3.0}).outputs[0]
+                glow = N.mix(N.ramp(f, .36, .66), (.10, .10, .10, 1), (1, 1, 1, 1))
             if name == 'flame':
                 z = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeTexCoord').outputs['Generated']}).outputs[2]
                 glow = N.mix(N.ramp(z, .05, .8), lin(0xff6c12), lin(0xd83404))

@@ -283,7 +283,59 @@ def blade(m):
         m.add(V, hot, 'redglow', w, smooth=False)
 
 
-def build():
+def pike(m):
+    """Hellpike: a long black-iron shaft with a barbed, burning head. Grip along +X from the right fist."""
+    c, w = v3(.035, -.347, .805), 'weapon'
+    X, Z = v3(1, 0, 0), v3(0, 0, 1)
+    m.tube([c + X * -.92, c + X * -.2, c + X * .5, c + X * 1.02], [.0185, .0195, .0195, .0185], 'darksteel', w, seg=10)
+    for x in (-.16, .0, .16, .52, .66):
+        m.tube([c + X * (x - .055), c + X * (x + .055)], [.0245, .0245], 'leather', w, seg=9)
+    m.tube([c + X * -.90, c + X * -1.0, c + X * -1.12], [.030, .024, .003], 'gold', w, seg=8)
+    g = c + X * 1.04
+    m.loft([(g + X * x, v3(0, 1, 0), Z, r, r) for x, r in ((-.06, .024), (-.03, .042), (.03, .042), (.06, .028))], 'gold', w, seg=12)
+    for s in (1, -1):
+        m.tube([g + Z * s * .02, g + Z * s * .11 + X * .0, g + Z * s * .155 + X * .09, g + Z * s * .12 + X * .22], [.020, .026, .020, .003], 'steel', w, seg=8, flat=.5)
+        m.tube([g + v3(0, s * .02, 0), g + v3(.02, s * .085, 0), g + v3(.12, s * .10, 0)], [.016, .017, .003], 'steel', w, seg=7)
+    st = [(.04, .030), (.10, .070), (.18, .078), (.32, .050), (.46, .002)]
+    V, F, H = [], [], []
+    for x, h in st:
+        th = .020 * (h / .078 + .15)
+        core = h * .34
+        for z, y in ((h, 0), (core, th), (core * .8, th * .4), (-core * .8, th * .4), (-core, th), (-h, 0), (-core, -th), (-core * .8, -th * .4), (core * .8, -th * .4), (core, -th)):
+            V.append(g + X * x + v3(0, y, z))
+    for i in range(len(st) - 1):
+        for k in range(10):
+            (H if k in (2, 7) else F).append([i * 10 + k, i * 10 + (k + 1) % 10, (i + 1) * 10 + (k + 1) % 10, (i + 1) * 10 + k])
+    m.add(V, F, 'steel', w, smooth=False)
+    m.add(V, H, 'redglow', w, smooth=False)
+    m.shell([[g + X * -.10 + v3(0, .02 * math.sin(j), 0) + Z * (-.03 - .24 * t) + X * (-.10 * t + (j - 2) * .035) for j in range(5)] for t in (0, .3, .6, .85, 1)], .006, 'redcloth', w)
+
+
+def fists(m):
+    """Doomfists: oversized iron gauntlets with molten knuckles, one on each hand."""
+    for side, y in (('.L', 1), ('.R', -1)):
+        w = 'hand' + side
+        c = P[w] + v3(.015, 0, -.095)
+        m.stone(c + v3(-.105, -.090, -.085), c + v3(.105, .090, .105), 'darksteel', .036, .003, w, cuts=1)
+        for k in range(4):
+            x = -.076 + k * .051
+            m.stone(c + v3(x - .023, y * .085 - .032, -.085), c + v3(x + .023, y * .085 + .032, .035), 'steel', .012, .002, w, cuts=0)
+            m.tube([c + v3(x, y * .055, -.080), c + v3(x, y * .062, -.135)], [.021, .003], 'gold', w, seg=6)
+        m.stone(c + v3(-.080, y * .118 - .010, -.030), c + v3(.080, y * .118 + .010, .010), 'emberglow', .006, .001, w, cuts=0)
+        m.ball(c + v3(0, y * .10, .065), (.040, .026, .036), 'emberglow', w, seg=12, rows=7)
+        m.ring_cord([c + v3(.048 * math.cos(a), y * .108, .065 + .044 * math.sin(a)) for a in np.linspace(0, 6.283, 14, endpoint=False)], .010, 'gold', w)
+        f = 'forearm' + side
+        top, bot = P[f] * .42 + P[w] * .58, P[w] + v3(0, 0, .02)
+        g = [[(top + (bot - top) * t) + v3(r * math.cos(a), r * math.sin(a), 0) for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)] for t, r in ((0, .092), (.4, .100), (.8, .112), (1, .125))]
+        m.shell(g, .014, 'darksteel', f, 'gold', .010, closed=True)
+        for k in range(3):
+            a = (.6 + .97 * k) * y
+            q = (top + bot) / 2 + .108 * v3(math.cos(a), math.sin(a), 0)
+            d = unit(v3(math.cos(a), math.sin(a), .6))
+            m.tube([q, q + d * .075], [.020, .003], 'gold', f, seg=6)
+
+
+def build(weapon=blade):
     m = Mesh(3)
     body(m)
     h0 = len(m.V)
@@ -295,7 +347,7 @@ def build():
     a, f = m.mark()
     arm(m); leg(m)
     m.mirror(a, f)
-    blade(m)
+    weapon(m)
     return m
 
 

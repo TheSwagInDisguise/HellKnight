@@ -164,6 +164,10 @@ final class GameScene: BaseScene {
     func show3D(_ pk: Pickup) {
         guard let s = stage else { return }
         for case let f as SKSpriteNode in pk.children { s.flat(f) }
+        if pk.price > 0 {
+            s.fixed("pedestal", at: pk.position)
+            pk.pedestal?.isHidden = true
+        }
         s.overlay(pk.up, height: 0, at: { [weak pk] in pk?.position ?? .zero }, alive: { [weak pk] in pk?.parent != nil })
     }
 

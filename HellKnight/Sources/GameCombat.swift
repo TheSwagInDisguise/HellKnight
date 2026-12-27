@@ -159,6 +159,7 @@ extension GameScene {
             let a = aimAngle(range: 700)
             p.setFacing(a)
             p.playSwing(angle: a, arcDeg: 0)
+            p.clip3D = "hurl"
             let pr = spawnProjectile(at: p.position + CGPoint(angle: a, length: 20), vel: CGPoint(angle: a, length: 980),
                                      damage: w.specialDamage, hostile: false, texture: Tex.pike(),
                                      size: CGSize(width: 90, height: 14), radius: 16, life: 0.6, pierce: 99, slot: .special, knock: 90)

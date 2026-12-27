@@ -3,7 +3,7 @@ import SpriteKit
 import UIKit
 
 enum RenderMode {
-    /// `-renderer 3d` on launch, or the switch on the title screen. 2D stays the default until 3D is approved.
+    /// The switch on the title screen, or `-renderer 2d|3d` on launch.
     static var is3D: Bool {
         get { UserDefaults.standard.string(forKey: "renderer") == "3d" }
         set { UserDefaults.standard.set(newValue ? "3d" : "2d", forKey: "renderer") }
@@ -89,11 +89,16 @@ final class Stage3D {
 
     // MARK: Room lifecycle
 
-    func reset(_ pal: Palette, depth: Int) {
+    static let bosses = ["gorrath", "vexis", "malphor"]
+    static func knight(_ w: WeaponKind) -> String { ["knight", "knight_pike", "knight_fists"][w.rawValue] }
+
+    func reset(_ pal: Palette, depth: Int, weapon: WeaponKind, bossRoom: Bool) {
         for c in Array(roomRoot.children) { c.removeFromParent() }
         for c in Array(actorRoot.children) { c.removeFromParent() }
         actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
-        urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]
+        urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]; auras = []
+        Kit.load(depth)
+        Actor3D.preload([Stage3D.knight(weapon), "imp", "archer", "brute", "wisp"] + (depth > 0 ? ["priest"] : []) + (bossRoom ? [Stage3D.bosses[min(depth, 2)]] : []))
         view.environment.background = .color(pal.bg)
         view.environment.lighting.resource = Paint.ambient(depth)
         view.environment.lighting.intensityExponent = 1.1
@@ -115,7 +120,7 @@ final class Stage3D {
     /// A piece that never moves or fades; joined with its neighbours before the first frame.
     func fixed(_ piece: String, at g: CGPoint, yaw: CGFloat = 0, height: CGFloat = 0) {
         let flat = piece.hasPrefix("floor") || piece.hasPrefix("cell") || piece == "lava" || piece == "ledge" || piece == "pitwall"
-        let props = ["sconce", "banner", "spikeplate", "bones", "rubble", "candles", "carpet", "brazier"].contains(piece)
+        let props = ["sconce", "banner", "spikeplate", "bones", "rubble", "candles", "carpet", "brazier", "fountain", "altar", "pedestal", "shards"].contains(piece)
         let span = Room.cs * 7
         let key = "\(Int(floor(g.x / span)))|\(Int(floor(g.y / span)))|\(flat)|\(props)"
         let at = Transform(scale: .one, rotation: Ground.yaw(yaw), translation: Ground.p(g, height)).matrix
@@ -256,7 +261,7 @@ final class Stage3D {
     // MARK: Actors
 
     func addPlayer(_ p: Player) {
-        guard p.weapon == .blade, let a = Actor3D("knight", yaw: p.facing) else {
+        guard let a = Actor3D(Stage3D.knight(p.weapon), yaw: p.facing) else {
             board(p.body, at: { [weak p] in p?.position ?? .zero }, alive: { [weak p] in p?.parent != nil })
             return
         }
@@ -267,14 +272,55 @@ final class Stage3D {
 
     func addEnemy(_ e: Enemy) {
         for case let s as SKSpriteNode in e.children where s !== e.shadowNode { flat(s) }
-        overlay(e.hpBack, height: (e.bodyHeight + 12) * Ground.upright, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
-        if e.kind == .imp, let a = Actor3D("imp", yaw: e.heading) {
-            a.size = Float(e.spriteScale)
+        let look = Stage3D.look(e)
+        overlay(e.hpBack, height: (max(e.bodyHeight, look.tall * e.spriteScale) + 12) * Ground.upright, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
+        // Burning, chilled or enraged: a pool of light at the feet, which also marks bosses' second phase.
+        let aura = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: e.radius * 5, height: e.radius * 5))
+        aura.colorBlendFactor = 1
+        aura.blendMode = .add
+        aura.alpha = 0
+        aura.zPosition = -0.8
+        e.addChild(aura)
+        flat(aura)
+        auras.append((e, aura))
+        if let a = Actor3D(look.model, yaw: e.heading) {
+            a.bulk = look.size
+            a.size = look.size * Float(e.spriteScale)
+            if e.kind == .wisp { a.ignite(e.deathColor) }
             actorRoot.addChild(a.entity)
             actors[ObjectIdentifier(e)] = a
             a.owner = e
         } else {
             board(e.sprite, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
+        }
+    }
+
+    /// Model, scale and height in ground units for each foe. The boss sizes match their 50-unit bodies.
+    private static func look(_ e: Enemy) -> (model: String, size: Float, tall: CGFloat) {
+        switch e.kind {
+        case .imp: return ("imp", 1, 70)
+        case .archer: return ("archer", 1, 100)
+        case .brute: return ("brute", 1.22, 118)
+        case .wisp: return ("wisp", 0.92, 92)
+        case .priest: return ("priest", 1, 112)
+        case .boss: return (bosses[min(max(e.depth, 0), 2)], [2.0, 1.8, 1.7][min(max(e.depth, 0), 2)], 220)
+        }
+    }
+    private var auras: [(e: Enemy, s: SKSpriteNode)] = []
+
+    private func syncAuras(_ game: GameScene) {
+        auras.removeAll { $0.e.parent == nil }
+        for a in auras {
+            let e = a.e
+            let rage = (e as? Boss)?.phase2 == true
+            guard e.alive, rage || e.statusGlow.alpha > 0 else {
+                a.s.alpha = 0
+                continue
+            }
+            let burning = e.burnTime > 0
+            a.s.color = burning || e.chillTime > 0 ? e.statusGlow.color : UIColor(hex: 0xff1a10)
+            a.s.alpha = 0.5 + 0.15 * CGFloat(sinf(clock * 7))
+            if burning && chance(0.12) { game.burst(at: e.position, color: a.s.color, count: 1, speed: 50, size: 6, life: 0.6) }
         }
     }
 
@@ -315,6 +361,7 @@ final class Stage3D {
         joinChunks()
         aim(game)
         measure(d)
+        syncAuras(game)
         syncActors(game, d)
         syncLights(game)
         for b in boards { b.update() }
@@ -351,10 +398,24 @@ final class Stage3D {
         }
         let mb = ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
         stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB"
+        ease(Double(frames) / (now - since))
         since = now
         frames = 0
         worst = 0
     }
+    /// Phones that can't hold the frame rate get a slightly softer picture instead of a slower game.
+    private func ease(_ fps: Double) {
+        #if targetEnvironment(simulator)
+        guard UserDefaults.standard.bool(forKey: "adapt") else { return }
+        #endif
+        slow = fps < 52 ? slow + 1 : max(0, slow - 1)
+        guard slow >= 4, step < 3 else { return }
+        slow = 0
+        step += 1
+        view.contentScaleFactor = UIScreen.main.scale * [1, 0.8, 0.66, 0.55][step]
+        print("ADAPT step \(step) at \(Int(fps)) fps")
+    }
+    private var slow = 0, step = 0
     let stats = UILabel()
     private var lastFrame = 0.0, since = 0.0, worst = 0.0, frames = 0
 
@@ -372,12 +433,13 @@ final class Stage3D {
                 actors[k] = nil
                 continue
             }
-            a.size = Float(e.spriteScale * e.up.xScale)
-            a.drop = Float(min(0, e.up.position.y)) * Ground.scale
+            a.size = a.bulk * Float(e.spriteScale * e.up.xScale)
+            a.lift = Float(min(0, e.up.position.y) + e.sprite.position.y * Ground.upright) * Ground.scale
             a.move(to: e.position, yaw: e.heading, sharp: false, dt)
             // Bodies stay solid for most of the 2D fade, so you never see through to their insides for long.
-            a.show(alpha: e.alive ? Float(e.alpha) : min(1, Float(e.alpha) * 2.5), tint: e.sprite, plain: !e.alive)
-            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : 0.55, dt) }
+            a.show(alpha: e.alive ? Float(e.alpha) : min(1, Float(e.alpha) * 2.5), tint: e.sprite, pulse: e.sprite.alpha < 0.9, plain: !e.alive,
+                   status: e.burnTime > 0 || e.chillTime > 0 ? e.statusGlow.color : nil)
+            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : (e.kind == .boss ? 1.2 : 0.55), dt) }
         }
         ghosts = ghosts.compactMap { g in
             let t = g.t - dt
@@ -431,9 +493,13 @@ final class Stage3D {
                 e.addChild(halo)
                 e.scale = SIMD3(repeating: r)
             } else {
-                let len = Float(pr.art.size.width) * Ground.scale
-                let shaft = ModelEntity(mesh: .generateBox(size: [len, 0.05, 0.05], cornerRadius: 0.02), materials: [Paint.glow(pr.tint, 0.2)])
-                e.addChild(shaft)
+                e.addChild(Kit.piece(pr.art.texture === Tex.pike() ? "pike" : "arrow"))
+                // A streak behind it, so a thin shaft still reads at speed on a small screen.
+                let len = Float(pr.art.size.width) * Ground.scale * 1.6
+                let streak = ModelEntity(mesh: .generateBox(size: [len, 0.035, 0.035], cornerRadius: 0.015), materials: [Paint.glow(pr.hostile ? UIColor(hex: 0xff5a3a) : pr.tint, 0.2)])
+                streak.position.x = -len * 0.75
+                streak.components.set(OpacityComponent(opacity: 0.45))
+                e.addChild(streak)
             }
             actorRoot.addChild(e)
             shots[ObjectIdentifier(pr)] = (pr, e)
@@ -469,7 +535,11 @@ final class Stage3D {
             s.warn.components.set(OpacityComponent(opacity: Float(min(0.7, s.trap.plate.colorBlendFactor * 1.1))))
         }
         urns.removeAll { u in
-            if u.node.broken { u.e.removeFromParent(); return true }
+            if u.node.broken {
+                fixed("shards", at: u.node.position, yaw: rnd(0, 6))
+                u.e.removeFromParent()
+                return true
+            }
             return false
         }
         // Anything tall between the camera and the player turns to glass.

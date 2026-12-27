@@ -2,7 +2,7 @@ import SpriteKit
 import UIKit
 
 /// Deterministic scenes for automated simulator screenshots.
-/// Launch with `-shot <name>` (title, sanctum, game, slice, game1, game2, boon, boss);
+/// Launch with `-shot <name>` (title, sanctum, game, slice, game1, game2, boon, boss, boss1, boss2, foes, pike, fists, shop, rest, altar);
 /// add `-renderer 3d` for the 3D view.
 enum ShotMode {
     static let name: String? = UserDefaults.standard.string(forKey: "shot")
@@ -21,7 +21,7 @@ enum ShotMode {
             Meta.shared.data.vows = ["pain": 1, "iron": 2, "fury": 1]
             return SanctumScene(size: size)
         default:
-            let run = RunState(weapon: .blade)
+            let run = RunState(weapon: shot == "pike" ? .pike : (shot == "fists" ? .fists : .blade))
             run.gold = 186
             run.souls = 37
             run.slots[.attack] = Boon(kind: .slot(.attack, .pyre), rarity: .rare)
@@ -37,6 +37,15 @@ enum ShotMode {
             case "boss":
                 run.depth = 0
                 run.room = 6
+            case "boss1", "boss2":
+                run.depth = shot == "boss1" ? 1 : 2
+                run.room = 6
+            case "foes":
+                run.depth = 1
+                run.room = 2
+            case "shop":
+                run.depth = 2
+                run.room = 3
             case "rest":
                 run.room = 2
                 run.nextReward = .rest
@@ -62,7 +71,15 @@ extension GameScene {
         let c = CGPoint(x: b.midX, y: b.midY)
         var kinds: [EnemyKind] = [.imp, .imp, .archer, .brute, .wisp]
         if runData.depth >= 1 { kinds.append(.priest) }
+        if shot == "foes" { kinds = [.imp, .archer, .brute, .wisp, .priest] }
         if shot == "slice" { kinds = [.imp, .imp, .imp, .imp, .imp] }
+        if shot == "foes" {         // a still line-up around the knight
+            for (i, k) in kinds.enumerated() {
+                finishSpawn(k, at: player.position + CGPoint(angle: CGFloat(i) * 0.62 - 0.45, length: 175))
+                enemies.last?.stun = 100
+            }
+            return
+        }
         for (i, k) in kinds.enumerated() {
             let a = CGFloat(i) / CGFloat(kinds.count) * 2 * .pi + 0.4
             finishSpawn(k, at: room.resolve(c + CGPoint(angle: a, length: rnd(170, 280)), 40))
@@ -79,6 +96,7 @@ extension GameScene {
     func updateShot(_ dt: CGFloat) {
         shotTimer += dt
         player.invuln = 1.08      // a value where the untouchable blink is in its solid phase
+        if shot == "foes" { return }
         if shotTimer < 1.6 {
             controls.move = CGPoint(x: -0.2, y: 0.9)
         } else {

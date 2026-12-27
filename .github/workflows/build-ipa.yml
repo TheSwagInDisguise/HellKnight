@@ -88,9 +88,15 @@ jobs:
             --notes "Unsigned IPA for sideloading (AltStore, SideStore, Sideloadly, TrollStore, etc.). Built from ${{ github.ref_name }} @ ${{ github.sha }}." \
             --prerelease
 
+  # The 2D and 3D views are photographed on separate machines so neither waits for the other.
   screenshots:
     runs-on: macos-15
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [2d, 3d]
+    name: screenshots-${{ matrix.view }}
     steps:
       - uses: actions/checkout@v4
 
@@ -132,30 +138,36 @@ jobs:
           APP=simbuild/Build/Products/Debug-iphonesimulator/HellKnight.app
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
-          for s in title sanctum vows game slice boon game1 game2 boss rest altar; do
-            xcrun simctl launch "$UDID" com.hellknight.game -shot "$s"
-            sleep 10
-            xcrun simctl io "$UDID" screenshot "shots/$s.png"
-            pgrep -x HellKnight > /dev/null && echo "2d $s: running" || echo "2d $s: NOT RUNNING"
-            xcrun simctl terminate "$UDID" com.hellknight.game || true
-            sleep 2
+          V=${{ matrix.view }}
+          if [ "$V" = 2d ]; then
+            SHOTS="title sanctum vows game slice boon game1 game2 boss rest altar"; WAIT=10
+          else
+            SHOTS="slice game foes pike fists boss game1 boss1 game2 boss2 rest altar shop"; WAIT=14
+          fi
+          for s in $SHOTS; do
+            for try in 1 2; do
+              xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer "$V"
+              sleep $WAIT
+              xcrun simctl io "$UDID" screenshot "shots/${V}_$s.png"
+              pgrep -x HellKnight > /dev/null && echo "$V $s: running" || echo "$V $s: NOT RUNNING"
+              xcrun simctl terminate "$UDID" com.hellknight.game || true
+              sleep 2
+              # A nearly empty picture means the simulator stalled on launch: say so and take it once more.
+              [ "$(stat -f%z "shots/${V}_$s.png")" -gt 150000 ] && break
+              echo "$V $s: BLANK (try $try)"
+            done
           done
-          # The same rooms through the 3D renderer, then a short clip of the vertical slice.
-          for s in slice game boss rest game1; do
-            xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
-            sleep 14
-            xcrun simctl io "$UDID" screenshot "shots/3d_$s.png"
-            pgrep -x HellKnight > /dev/null && echo "3d $s: running" || echo "3d $s: NOT RUNNING"
-            xcrun simctl terminate "$UDID" com.hellknight.game || true
-            sleep 2
-          done
-          xcrun simctl launch "$UDID" com.hellknight.game -shot slice -renderer 3d
-          sleep 5
-          xcrun simctl io "$UDID" recordVideo --codec=h264 shots/slice3d.mp4 &
-          REC=$!
-          sleep 15
-          kill -INT $REC; wait $REC || true
-          xcrun simctl terminate "$UDID" com.hellknight.game || true
+          if [ "$V" = 3d ]; then
+            for s in slice boss; do
+              xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
+              sleep 5
+              xcrun simctl io "$UDID" recordVideo --codec=h264 "shots/${s}3d.mp4" &
+              REC=$!
+              sleep 15
+              kill -INT $REC; wait $REC || true
+              xcrun simctl terminate "$UDID" com.hellknight.game || true
+            done
+          fi
           for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/; done
           for f in shots/*.png; do
             w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
@@ -167,5 +179,5 @@ jobs:
       - name: Upload screenshots artifact
         uses: actions/upload-artifact@v4
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.view }}
           path: shots

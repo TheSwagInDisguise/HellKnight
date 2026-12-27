@@ -136,6 +136,7 @@ jobs:
             xcrun simctl launch "$UDID" com.hellknight.game -shot "$s"
             sleep 10
             xcrun simctl io "$UDID" screenshot "shots/$s.png"
+            pgrep -x HellKnight > /dev/null && echo "2d $s: running" || echo "2d $s: NOT RUNNING"
             xcrun simctl terminate "$UDID" com.hellknight.game || true
             sleep 2
           done

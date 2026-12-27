@@ -145,7 +145,7 @@ final class Actor3D {
         model.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
             p.emissiveColor = .init(color: s.color)
-            p.emissiveIntensity = Float(f) / 8 * 1.1
+            p.emissiveIntensity = Float(f) / 8 * 0.45
             return p
         }
     }

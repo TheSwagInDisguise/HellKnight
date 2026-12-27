@@ -188,7 +188,11 @@ enum Kit {
 
     private static func collect(_ e: Entity) {
         if e.name.hasPrefix("p_"), pieces[String(e.name.dropFirst(2))] == nil {
-            pieces[String(e.name.dropFirst(2))] = e
+            // The file's Z-up to Y-up turn sits on a parent, so bake it in before taking the piece on its own.
+            let whole = Transform(matrix: e.transformMatrix(relativeTo: nil))
+            let c = e.clone(recursive: true)
+            c.transform = whole
+            pieces[String(e.name.dropFirst(2))] = c
             return
         }
         for c in Array(e.children) { collect(c) }

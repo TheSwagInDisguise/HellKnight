@@ -283,12 +283,14 @@ extension GameScene {
         overlay?.removeFromParent()
         overlay = nil
         hud.pauseButton.isHidden = false
+        Audio.shared.ducked = false
         if state == .choosing || state == .paused { state = .playing }
     }
 
     func showPause() {
         guard state == .playing else { return }
         state = .paused
+        Audio.shared.ducked = true
         controls.reset()
         let W = size.width
         let H = size.height
@@ -326,8 +328,23 @@ extension GameScene {
         }
         resume.priority = 10
         resume.zPosition = 3
-        resume.position = CGPoint(x: -100, y: -H / 2 + 40)
+        resume.position = CGPoint(x: -276, y: -H / 2 + 40)
         o.addChild(resume)
+        let options = Button("Settings", size: CGSize(width: 170, height: 44), fontSize: 15) { [weak self] in self?.showSettings() }
+        options.priority = 10
+        options.zPosition = 3
+        options.position = CGPoint(x: -92, y: -H / 2 + 40)
+        o.addChild(options)
+        let leave = Button("Save & Leave", size: CGSize(width: 170, height: 44), fontSize: 15) { [weak self] in
+            guard let self = self, let v = self.view else { return }
+            let s = TitleScene(size: self.size)
+            s.scaleMode = .resizeFill
+            v.presentScene(s, transition: .fade(with: .black, duration: 0.6))
+        }
+        leave.priority = 10
+        leave.zPosition = 3
+        leave.position = CGPoint(x: 92, y: -H / 2 + 40)
+        o.addChild(leave)
         let quit = Button("Abandon Run", size: CGSize(width: 170, height: 44), accent: Ink.blood, fontSize: 15) { [weak self] in
             guard let self = self else { return }
             self.recordRunEnd(won: false)
@@ -335,11 +352,37 @@ extension GameScene {
         }
         quit.priority = 10
         quit.zPosition = 3
-        quit.position = CGPoint(x: 100, y: -H / 2 + 40)
+        quit.position = CGPoint(x: 276, y: -H / 2 + 40)
+        // Four across, squeezed on the smallest phones.
+        let fit = min(1, (W - 30) / 730)
+        for b in [resume, options, leave, quit] {
+            b.position.x *= fit
+            b.setScale(fit)
+        }
         o.addChild(quit)
         hud.addChild(o)
         overlay = o
         hud.pauseButton.isHidden = true
+    }
+
+    /// Settings take the place of the pause screen, and hand back to it.
+    func showSettings() {
+        overlay?.removeFromParent()
+        let o = makeOverlay()
+        let back: () -> Void = { [weak self] in
+            guard let self = self else { return }
+            self.overlay?.removeFromParent()
+            self.overlay = nil
+            self.state = .playing
+            self.showPause()
+        }
+        let p = SettingsPanel(size: size, inGame: true, onChange: { [weak self] in self?.layoutUI() }, onEdit: { [weak self] in
+            self?.editPads { self?.layoutUI() }
+        }, onClose: back)
+        p.zPosition = 2
+        o.addChild(p)
+        hud.addChild(o)
+        overlay = o
     }
 
     // MARK: - Death & victory
@@ -347,8 +390,9 @@ extension GameScene {
     func playerDied() {
         state = .dead
         controls.reset()
-        sfx(.death)
         sfx(.playerHurt)
+        Audio.shared.play(.silence)
+        sfx(.defeat, 0.9)
         if let p = player {
             burst(at: p.position, color: Ink.blood, count: 40, speed: 300)
             splat(at: p.position, size: 140, color: Ink.blood, alpha: 0.9, fade: 30)
@@ -364,6 +408,8 @@ extension GameScene {
         state = .victory
         controls.reset()
         runData.souls += 100
+        Audio.shared.play(.silence)
+        sfx(.victory)
         recordRunEnd(won: true)
         showEndScreen(won: true)
     }

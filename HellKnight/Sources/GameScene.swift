@@ -45,6 +45,7 @@ final class GameScene: BaseScene {
     var playerGhost: SKSpriteNode?
     var shakeTime: CGFloat = 0
     var shotTimer: CGFloat = 0
+    var guide: Guide?
 
     init(size: CGSize, runData: RunState) {
         self.runData = runData
@@ -105,6 +106,8 @@ final class GameScene: BaseScene {
 
     override func relayout() { layoutUI() }
 
+    override var inMenu: Bool { state != .playing && state != .transition }
+
     func layoutUI() {
         // Camera children (the HUD) are not affected by camera scale, so the HUD stays at 1:1.
         camBaseScale = clamp(545 / max(size.height, 1), 0.72, 1.6)
@@ -131,6 +134,10 @@ final class GameScene: BaseScene {
     // MARK: Loop
 
     override func update(_ currentTime: TimeInterval) {
+        super.update(currentTime)
+        if Gamepad.shared.pressed.contains(.menu) {
+            if state == .playing { showPause() } else if state == .paused { closeOverlay() }
+        }
         var dt = CGFloat(lastTime == 0 ? 1.0 / 60.0 : currentTime - lastTime)
         lastTime = currentTime
         dt = min(max(dt, 0), 1.0 / 30.0)
@@ -151,6 +158,7 @@ final class GameScene: BaseScene {
             return
         }
         if shot != nil { updateShot(dt) }
+        runData.time += Double(dt)
         updatePlayer(dt)
         updateHazards(dt)
         for e in enemies {
@@ -233,7 +241,7 @@ final class GameScene: BaseScene {
         }
     }
 
-    func addShake(_ a: CGFloat) { shakeAmt = min(16, max(shakeAmt, a)) }
+    func addShake(_ a: CGFloat) { shakeAmt = min(16, max(shakeAmt, a * Settings.shake)) }
 
     /// Brief camera zoom-in for impact.
     func punch(_ amount: CGFloat) { zoomPunch = min(0.08, max(zoomPunch, amount)) }
@@ -243,14 +251,7 @@ final class GameScene: BaseScene {
     func recordRunEnd(won: Bool) {
         guard !runRecorded else { return }
         runRecorded = true
-        let meta = Meta.shared
-        runData.souls = Int((CGFloat(runData.souls) * Meta.heatMult(runData.heat)).rounded())
-        meta.data.souls += runData.souls
-        if won { meta.data.bestHeat = max(meta.data.bestHeat, runData.heat) }
-        meta.data.runs += 1
-        if won { meta.data.wins += 1 }
-        meta.data.bestDepth = max(meta.data.bestDepth, runData.depth + 1)
-        meta.save()
+        if shot == nil { runData.end(won: won) }
     }
 
     func goToSanctum() {

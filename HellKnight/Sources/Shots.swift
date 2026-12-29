@@ -10,8 +10,30 @@ enum ShotMode {
     static func initialScene(size: CGSize) -> SKScene? {
         guard let shot = name else { return nil }
         switch shot {
-        case "title":
+        case "title", "settings":
+            RunStore.clear()
             return TitleScene(size: size)
+        case "resume":              // saves a full run, reads it back, and says whether it survived
+            let r = RunState(weapon: .pike)
+            r.depth = 1
+            r.room = 2
+            r.hp = 41
+            r.nextReward = .boon(.rime)
+            r.slots[.cast] = Boon(kind: .slot(.cast, .umbral), rarity: .epic)
+            r.passives[.evasion] = .rare
+            r.relics = [.crown, .moss]
+            r.anvilTaken = ["wing"]
+            RunStore.save(r)
+            let b = RunStore.load()
+            let same = b?.weapon == .pike && b?.depth == 1 && b?.room == 2 && b?.hp == 41 && b?.nextReward == .boon(.rime)
+                && b?.slots[.cast]?.rarity == .epic && b?.slots[.cast]?.patron == .umbral && b?.passives[.evasion] == .rare
+                && b?.relics == [.crown, .moss] && b?.anvilTaken == ["wing"]
+            NSLog("CHECK saved run \(same ? "ok" : "BROKEN")")
+            return TitleScene(size: size)
+        case "guide":
+            RunStore.clear()
+            Settings.guideDone = false
+            return GameScene(size: size, runData: RunState(weapon: .blade))
         case "sanctum", "vows":
             Meta.shared.data.souls = 240
             Meta.shared.data.ranks = ["vigor": 2, "might": 1, "rebirth": 1]

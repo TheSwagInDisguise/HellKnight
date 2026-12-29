@@ -79,6 +79,9 @@ final class Player: SKNode {
     }
 
     /// Basic attack: picks the combo animation for this swing.
+    /// Ground covered since the last footstep.
+    var stride: CGFloat = 0
+
     func attack(index: Int, count: Int, duration: CGFloat) {
         swingCount += 1
         clip3D = nil

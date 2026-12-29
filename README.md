@@ -2,9 +2,9 @@
 
 An isometric action roguelike for iOS, written in Swift with RealityKit and SpriteKit. Fight your way out of a burning underworld, one chamber at a time.
 
-The world is real-time 3D seen from a fixed angled camera: modelled characters, rooms and lighting in a dark gothic style, with its own stone, fire and glow colour for each area. The fighting itself runs on a flat plane, and the menus and on-screen controls are SpriteKit. All art and sound effects are generated in code, so the project has no external assets.
+The world is real-time 3D seen from a fixed angled camera: modelled characters, rooms and lighting in a dark gothic style, with its own stone, fire and glow colour for each area. The fighting itself runs on a flat plane, and the menus and on-screen controls are SpriteKit. All art, music and sound effects are made by the scripts in `tools/`, so the project has no external assets.
 
-The original 2D ink-engraving look is still included: tap **Graphics** on the title screen to switch. **Speed readout** next to it shows frame rate, worst frame and memory while you play.
+The original 2D ink-engraving look is still included: switch **Graphics** under **Settings** on the title screen. **Speed readout** there shows frame rate, worst frame and memory while you play.
 
 ## Features
 
@@ -39,6 +39,10 @@ The original 2D ink-engraving look is still included: tap **Graphics** on the ti
 - **Vows.** Before a run you can take optional curses in the Sanctum, such as foes dealing more damage, extra foes, tougher bosses or pricier shops. Each one adds Heat, and every point of Heat earns +15% Soul Shards. Your highest Heat escape is recorded.
 - **Meta-progression.** Soul Shards are kept when you die. Spend them at the *Altar of Embers* in the Sanctum hub on max health, damage, speed, extra dashes, revives and more.
 
+- **Music that follows the fight.** Every realm has its own score, with a second layer that rises when foes appear, and each guardian has a theme.
+- **Runs are saved** at every chamber door. Leave whenever you like and pick **Continue** on the title screen.
+- **Settings** for volume, vibration, screen shake, button size and place, and left-handed play. A short guide teaches the controls on a first run.
+
 ## Controls (landscape)
 
 | Input | Action |
@@ -49,6 +53,8 @@ The original 2D ink-engraving look is still included: tap **Graphics** on the ti
 | Hurricane button | Special |
 | Flame button | Cast |
 | `II` button | Pause / see your boons / abandon run |
+
+Game controllers work too: left stick moves, X or right trigger attacks, A dashes, Y uses the special, B casts, Menu pauses.
 
 Attacks and casts auto-aim at nearby enemies in the direction you're holding. With the joystick released, they aim at the nearest enemy.
 

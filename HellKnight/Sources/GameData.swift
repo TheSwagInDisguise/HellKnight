@@ -2,7 +2,7 @@ import UIKit
 
 // MARK: - Patrons (the infernal powers that grant boons)
 
-enum Patron: Int, CaseIterable {
+enum Patron: Int, CaseIterable, Codable {
     case pyre, rime, tempest, sanguine, umbral
 
     var name: String {
@@ -28,12 +28,12 @@ enum Patron: Int, CaseIterable {
     }
 }
 
-enum Slot: Int, CaseIterable {
+enum Slot: Int, CaseIterable, Codable {
     case attack, special, cast, dash
     var name: String { ["Attack", "Special", "Cast", "Dash"][rawValue] }
 }
 
-enum Rarity: Int {
+enum Rarity: Int, Codable {
     case common, rare, epic, legendary
 
     var mult: CGFloat {
@@ -59,7 +59,7 @@ enum Rarity: Int {
     }
 }
 
-enum Passive: Int, CaseIterable {
+enum Passive: Int, CaseIterable, Codable {
     case kindling, immolation, permafrost, glacialArmor, overcharge, stormStep, vitality, bloodPact, assassin, evasion
 
     var patron: Patron { Patron(rawValue: rawValue / 2) ?? .pyre }
@@ -85,8 +85,8 @@ enum Passive: Int, CaseIterable {
     }
 }
 
-struct Boon {
-    enum Kind {
+struct Boon: Codable {
+    enum Kind: Codable {
         case slot(Slot, Patron)
         case passive(Passive)
     }
@@ -148,7 +148,7 @@ struct Boon {
 
 // MARK: - Rewards
 
-enum Reward: Equatable {
+enum Reward: Equatable, Codable {
     case boon(Patron), heart, gold, souls, anvil, heal, shop, boss, elite, rest, altar, relic
 
     var title: String {
@@ -199,10 +199,18 @@ struct Swing {
 
 enum SpecialKind { case spin, hurl, slam }
 
-enum WeaponKind: Int, CaseIterable {
+enum WeaponKind: Int, CaseIterable, Codable {
     case blade, pike, fists
 
     var name: String { ["Cinderblade", "Hellpike", "Doomfists"][rawValue] }
+
+    var sound: Sfx {
+        switch self {
+        case .blade: return .swing
+        case .pike: return .swingPike
+        case .fists: return .swingFist
+        }
+    }
 
     var blurb: String {
         switch self {
@@ -427,7 +435,7 @@ enum RoomType { case combat, shop, boss, rest, altar }
 
 // MARK: - Relics (run-long passive items, mostly from Elite chambers)
 
-enum Relic: Int, CaseIterable {
+enum Relic: Int, CaseIterable, Codable {
     case phoenix, bloodstone, hourglass, ironSkull, crown, purse, die, lantern, moss
 
     var name: String {
@@ -455,7 +463,8 @@ enum Relic: Int, CaseIterable {
     }
 }
 
-final class RunState {
+/// Saved whole at every chamber door (see RunStore), so every stored value must be Codable.
+final class RunState: Codable {
     static let finalDepth = 2
 
     let weapon: WeaponKind
@@ -477,6 +486,8 @@ final class RunState {
     var luck: CGFloat
     var nextReward: Reward
     var kills = 0
+    /// Seconds spent fighting and walking, menus not counted.
+    var time: Double = 0
     var anvilTaken: Set<String> = []
     var relics: [Relic] = []
     var phoenixUsed = false
@@ -530,6 +541,21 @@ final class RunState {
     }
 
     var isEliteRoom: Bool { roomType == .combat && nextReward == .elite }
+
+    /// Banks the Soul Shards and records the run, whether it ended in play or was given up from the Sanctum.
+    func end(won: Bool) {
+        RunStore.clear()
+        let meta = Meta.shared
+        souls = Int((CGFloat(souls) * Meta.heatMult(heat)).rounded())
+        meta.data.souls += souls
+        meta.data.runs += 1
+        if won {
+            meta.data.wins += 1
+            meta.data.bestHeat = max(meta.data.bestHeat, heat)
+        }
+        meta.data.bestDepth = max(meta.data.bestDepth, depth + 1)
+        meta.save()
+    }
 
     func hasRelic(_ r: Relic) -> Bool { relics.contains(r) }
 

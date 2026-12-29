@@ -52,6 +52,14 @@ extension GameScene {
             }
             p.position = room.resolve(p.position + delta, p.radius)
             p.moving = mv.length > 0.15
+            if p.moving {
+                guide?.did(.move, amount: delta.length)
+                p.stride += delta.length
+                if p.stride > 62 {
+                    p.stride = 0
+                    sfx(.step, 0.5)
+                }
+            }
             if p.moving && p.attackTimer <= 0 && !p.isSwinging { p.setFacing(mv.angle) }
             p.animate(dt)
             if p.attackTimer <= 0 {
@@ -115,14 +123,15 @@ extension GameScene {
         p.setFacing(a)
         p.attack(index: i, count: combo.count, duration: p.attackTimer)
         attackVisual(at: p.position, angle: a, range: range, arcDeg: sw.arc, color: slotColor(.attack), finisher: finisher)
-        sfx(.swing, finisher ? 1 : 0.7)
+        sfx(runData.weapon.sound, finisher ? 1 : 0.7)
+        guide?.did(.attack)
         let hits = arcHit(origin: p.position, angle: a, range: range, arc: sw.arc * .pi / 180,
                           damage: sw.damage, knock: sw.knock, slot: .attack)
         if hits > 0 {
             hitstop = finisher ? 0.07 : 0.03
             addShake(finisher ? 6 : 2.5)
             if finisher { punch(0.035) }
-            sfx(.hit, 0.8)
+            sfx(finisher ? .hitHeavy : .hit, 0.75)
             if finisher { Haptics.light() }
         }
     }
@@ -133,7 +142,8 @@ extension GameScene {
         p.specialCD = w.specialCooldown * (runData.hasRelic(.hourglass) ? 0.7 : 1)
         p.attackTimer = 0.32 / runData.attackSpeed
         let col = slotColor(.special)
-        sfx(.special)
+        sfx(w.special == .slam ? .slam : .special)
+        guide?.did(.special)
         switch w.special {
         case .spin:
             let range = 140 * runData.rangeMult
@@ -196,6 +206,7 @@ extension GameScene {
                         damage: 32, hostile: false, texture: Tex.orb(), size: CGSize(width: 30, height: 30),
                         radius: 14, color: col, life: 1.1, pierce: runData.hasRelic(.lantern) ? 1 : 0, slot: .cast, knock: 80)
         sfx(.cast)
+        guide?.did(.cast)
     }
 
     func startDash() {
@@ -211,6 +222,7 @@ extension GameScene {
         p.invuln = max(p.invuln, 0.22)
         p.setFacing(dir.angle)
         sfx(.dash, 0.8)
+        guide?.did(.dash)
         burst(at: p.position, color: UIColor(white: 0.8, alpha: 1), count: 6, speed: 120)
         if runData.has(.stormStep) {
             let m = runData.pm(.stormStep)
@@ -460,6 +472,7 @@ extension GameScene {
         runData.hp = min(runData.maxHp, runData.hp + amt)
         let gained = runData.hp - before
         if gained >= 1, let p = player {
+            if !quiet { sfx(.heal, 0.8) }
             floatText("+\(Int(gained.rounded()))", at: p.position, height: 90, color: UIColor(hex: 0x7dff8a), size: quiet ? 13 : 18)
         }
     }
@@ -572,7 +585,7 @@ extension GameScene {
                 if d < 24 {
                     pk.taken = true
                     runData.gold += runData.goldGain(pk.coinValue)
-                    sfx(.pickup, 0.35)
+                    sfx(.coin, 0.8)
                     pk.removeFromParent()
                 }
                 continue

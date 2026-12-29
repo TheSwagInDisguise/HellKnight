@@ -181,9 +181,11 @@ func makeEmbers(area: CGSize, color: UIColor, rate: CGFloat) -> SKEmitterNode {
 
 enum Haptics {
     static func light() {
+        guard Settings.haptics else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
     static func heavy() {
+        guard Settings.haptics else { return }
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
     }
 }

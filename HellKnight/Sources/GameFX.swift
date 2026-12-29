@@ -181,6 +181,7 @@ extension GameScene {
     /// Jagged lightning drawn in screen space between two raised ground points.
     func lightningBolt(from a: CGPoint, to b: CGPoint, fromHeight: CGFloat, toHeight: CGFloat,
                        color: UIColor = Patron.tempest.color) {
+        sfx(.lightning, 0.7)
         let sa = screenPoint(a, height: fromHeight)
         let sb = screenPoint(b, height: toHeight)
         let path = CGMutablePath()

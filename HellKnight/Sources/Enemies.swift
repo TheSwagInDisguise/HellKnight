@@ -511,7 +511,7 @@ final class Priest: Enemy {
                     let a = off + CGFloat(i) * 2 * .pi / CGFloat(n)
                     game.enemyOrb(from: position, angle: a, speed: 185 + 20 * CGFloat(depth), damage: 9 * dmgMult, color: UIColor(hex: 0xff40c0))
                 }
-                sfx(.cast, 0.5)
+                sfx(.orbs, 0.7)
                 timer = rnd(2.6, 3.4)
                 if casts % 2 == 0 { teleport(game) }
             }
@@ -676,7 +676,7 @@ final class Boss: Enemy {
                     let a = off + CGFloat(i) * 2 * .pi / CGFloat(n)
                     game.enemyOrb(from: position, angle: a, speed: 185 + 20 * CGFloat(depth), damage: 9 * dmgMult, color: color)
                 }
-                sfx(.shoot, 0.8)
+                sfx(.orbs, 1)
                 count -= 1
                 if count <= 0 { end() }
             }

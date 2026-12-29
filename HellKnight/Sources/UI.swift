@@ -32,6 +32,14 @@ final class Button: SKNode {
 
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// Picked out by a game controller.
+    func setFocus() {
+        removeAction(forKey: "hl")
+        run(.scale(to: 1.07, duration: 0.08), withKey: "hl")
+        bg.color = Ink.gold
+        bg.colorBlendFactor = 0.35
+    }
+
     func setHighlight(_ on: Bool) {
         removeAction(forKey: "hl")
         run(.scale(to: on ? 0.94 : 1, duration: 0.06), withKey: "hl")
@@ -44,11 +52,40 @@ final class Button: SKNode {
 
 class BaseScene: SKScene {
     private var pressed: [UITouch: Button] = [:]
+    /// While the buttons are being moved, touches go to the editor.
+    var padEditor: PadEditor?
+    /// The button a game controller has highlighted.
+    weak var focus: Button? {
+        didSet {
+            if oldValue !== focus { oldValue?.setHighlight(false) }
+            focus?.setFocus()
+        }
+    }
 
     func touchDown(_ t: UITouch) {}
     func touchMove(_ t: UITouch) {}
     func touchUp(_ t: UITouch) {}
     func relayout() {}
+    /// Whether a game controller should be picking buttons rather than playing.
+    var inMenu: Bool { true }
+    /// A on a game controller with nothing highlighted.
+    func padConfirm() {}
+
+    override func update(_ currentTime: TimeInterval) {
+        Gamepad.shared.poll()
+        if inMenu { steerMenu() }
+    }
+
+    func editPads(done: @escaping () -> Void) {
+        let e = PadEditor(size: size, safe: view?.safeAreaInsets ?? .zero) { [weak self] in
+            self?.padEditor?.removeFromParent()
+            self?.padEditor = nil
+            done()
+        }
+        padEditor = e
+        (camera ?? self).addChild(e)
+        if camera != nil { e.zPosition = 2000 }
+    }
 
     func button(at p: CGPoint) -> Button? {
         var best: Button?
@@ -76,6 +113,8 @@ class BaseScene: SKScene {
             if let b = button(at: t.location(in: self)) {
                 pressed[t] = b
                 b.setHighlight(true)
+            } else if let e = padEditor {
+                e.began(t)
             } else {
                 touchDown(t)
             }
@@ -84,7 +123,7 @@ class BaseScene: SKScene {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for t in touches where pressed[t] == nil {
-            touchMove(t)
+            if let e = padEditor { e.moved(t) } else { touchMove(t) }
         }
     }
 
@@ -93,10 +132,11 @@ class BaseScene: SKScene {
             if let b = pressed.removeValue(forKey: t) {
                 b.setHighlight(false)
                 if let parent = b.parent, b.contains(t.location(in: parent)), b.enabled {
-                    sfx(.pickup, 0.35)
+                    sfx(.ui, 0.7)
                     b.onTap()
                 }
             } else {
+                padEditor?.ended(t)
                 touchUp(t)
             }
         }
@@ -131,7 +171,9 @@ final class Controls: SKNode {
     var buffer: [Act: CGFloat] = [:]
     let castLabel = makeLabel("", size: 14, color: Ink.bone, font: Font.heavy)
 
-    var attackHeld: Bool { held.values.contains(.attack) }
+    var attackHeld: Bool { held.values.contains(.attack) || padAttack }
+    private var padAttack = false
+    private var usingPad = false
 
     override init() {
         super.init()
@@ -187,17 +229,27 @@ final class Controls: SKNode {
         pads[.special]?.position = a + CGPoint(x: -90, y: 80)
         pads[.cast]?.position = a + CGPoint(x: 4, y: 114)
         joyRest = CGPoint(x: -size.width / 2 + safe.left + 105, y: bottom + 90)
+        // The player's own size, places and hand.
+        let k = Settings.padScale
+        for (act, pad) in pads {
+            var p = a + (pad.position - a) * k + Settings.nudge(act)
+            if k > 1 { p = p + CGPoint(x: -10, y: 8) }
+            if Settings.leftHanded { p.x = -p.x }
+            pad.position = p
+            pad.setScale(k)
+        }
+        if Settings.leftHanded { joyRest.x = size.width / 2 - safe.right - 105 }
         if joyTouch == nil {
             joyBase.position = joyRest
             joyKnob.position = joyRest
         }
     }
 
-    private func padAt(_ p: CGPoint) -> Act? {
+    func padAt(_ p: CGPoint) -> Act? {
         var best: Act?
         var bestD = CGFloat.greatestFiniteMagnitude
         for (a, pad) in pads {
-            let r = (padRadius[a] ?? 30) * 1.35
+            let r = (padRadius[a] ?? 30) * 1.35 * Settings.padScale
             let d = pad.position.distance(to: p)
             if d < r && d < bestD {
                 best = a
@@ -211,10 +263,11 @@ final class Controls: SKNode {
         if let a = padAt(loc) {
             held[t] = a
             buffer[a] = 0.3
-            pads[a]?.setScale(0.9)
+            pads[a]?.setScale(0.9 * Settings.padScale)
             return
         }
-        if loc.x < screen.width * 0.1 && joyTouch == nil {
+        let x = Settings.leftHanded ? -loc.x : loc.x
+        if x < screen.width * 0.1 && joyTouch == nil {
             joyTouch = t
             joyOrigin = loc
             joyBase.position = loc
@@ -252,13 +305,28 @@ final class Controls: SKNode {
             joyKnob.alpha = 0.7
         }
         if let a = held.removeValue(forKey: t) {
-            pads[a]?.setScale(1)
+            pads[a]?.setScale(Settings.padScale)
         }
     }
 
     func tick(_ dt: CGFloat) {
+        readGamepad()
         if buffer.isEmpty { return }
         buffer = buffer.mapValues { $0 - dt }.filter { $0.value > 0 }
+    }
+
+    private func readGamepad() {
+        let g = Gamepad.shared
+        if g.connected != usingPad {
+            usingPad = g.connected
+            alpha = usingPad ? 0.35 : 1
+            move = .zero
+            padAttack = false
+        }
+        guard usingPad else { return }
+        if joyTouch == nil { move = g.stick }
+        padAttack = g.down.contains(.x)
+        for (k, a) in [(Gamepad.Key.x, Act.attack), (.a, .dash), (.y, .special), (.b, .cast)] where g.pressed.contains(k) { buffer[a] = 0.3 }
     }
 
     func consume(_ a: Act) -> Bool {
@@ -271,7 +339,7 @@ final class Controls: SKNode {
 
     func reset() {
         if let t = joyTouch { ended(t) }
-        for (_, a) in held { pads[a]?.setScale(1) }
+        for (_, a) in held { pads[a]?.setScale(Settings.padScale) }
         held.removeAll()
         buffer.removeAll()
         move = .zero

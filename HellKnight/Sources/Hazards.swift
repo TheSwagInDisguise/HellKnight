@@ -39,7 +39,7 @@ extension GameScene {
                 s.spikes.isHidden = !active
             }
             if justFired {
-                sfx(.hit, 0.4)
+                sfx(.spikes, 0.6)
                 for s in spikes {
                     let rect = CGRect(x: s.pos.x - 32, y: s.pos.y - 32, width: 64, height: 64)
                     if rect.insetBy(dx: -8, dy: -8).contains(p.position) && p.dashTime <= 0 {
@@ -76,7 +76,7 @@ extension GameScene {
     func breakUrn(_ u: Breakable) {
         guard !u.broken else { return }
         u.broken = true
-        sfx(.hit, 0.7)
+        sfx(.urn, 0.8)
         burst(at: u.position, color: UIColor(hex: 0xc08050), count: 12, speed: 180)
         splat(at: u.position, size: 50, color: UIColor(hex: 0x3a2212), alpha: 0.7, fade: 10)
         room.pillars.removeAll { $0.pos.distance(to: u.position) < 1 }

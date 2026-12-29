@@ -21,3 +21,7 @@ Random seeds are fixed inside each script, so a rebuild gives the same shapes.
 Rebuild: `pip install bpy==5.3.1 usd-core==26.11 pillow numpy` (Python 3.13), then
 `python tools/assetgen/export.py <names> --work /tmp/bake` with any of the names above,
 and `python tools/assetgen/clips.py HellKnight/Models3D`. Check them with `clipsheet.py`, `kitpreview.py` and `kitcheck.py`.
+
+## Sound
+
+Everything in `HellKnight/Sound/` is synthesised by `tools/soundgen/` (numpy and ffmpeg, no samples), so there is nothing to license. Rebuild with `python tools/soundgen/build.py . [sfx|music|<piece>]`. Music loops are cut to exact lengths listed in `music.json`.

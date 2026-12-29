@@ -29,6 +29,13 @@ extension GameScene {
         doorsOpen = false
         spikeClock = 0
 
+        guide?.removeFromParent()
+        guide = nil
+        // Saved before anything in the chamber can change it, so coming back can't be used to heal twice.
+        if shot == nil { RunStore.save(runData) }
+        Audio.shared.play(.realm(runData.depth))
+        Audio.shared.set(intensity: 0)
+
         let pal = Palette.of(runData.depth)
         backgroundColor = stage == nil ? pal.bg : .clear
         let type = runData.roomType
@@ -88,8 +95,7 @@ extension GameScene {
             world.addChild(m)
             m.run(.sequence([.wait(forDuration: 0.8), .run { [weak self] in
                 guard let self = self else { return }
-                self.combatStarted = true
-                self.startNextWave()
+                if self.runData.depth == 0, self.runData.room == 0, !Settings.guideDone { self.startGuide() } else { self.startFight() }
             }]))
             if runData.isEliteRoom {
                 hud.banner("Elite Chamber", "Survive to claim a Relic", color: Reward.elite.color)
@@ -677,6 +683,22 @@ extension GameScene {
         return result
     }
 
+    func startFight() {
+        combatStarted = true
+        Audio.shared.set(intensity: 1)
+        startNextWave()
+    }
+
+    func startGuide() {
+        let g = Guide(size: size, controls: controls) { [weak self] in
+            self?.guide = nil
+            self?.hud.banner("They come", "", color: UIColor(hex: 0xff5030), small: true)
+            self?.startFight()
+        }
+        guide = g
+        hud.addChild(g)
+    }
+
     func startNextWave() {
         guard !waves.isEmpty, let p = player else { return }
         let wave = waves.removeFirst()
@@ -688,6 +710,7 @@ extension GameScene {
 
     func spawnEnemy(_ k: EnemyKind, at pos: CGPoint) {
         pendingSpawns += 1
+        sfx(.portal, k == .boss ? 1 : 0.45)
         let big = k == .boss
         let portal = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: big ? 280 : 120, height: big ? 280 : 120))
         portal.color = Ink.blood
@@ -757,6 +780,7 @@ extension GameScene {
         splat(at: pos, size: k == .boss ? 200 : 70, color: Ink.black, alpha: 0.7, fade: 6)
         if let b = e as? Boss {
             boss = b
+            Audio.shared.play(.boss(runData.depth))
             sfx(.roar)
             addShake(10)
             Haptics.heavy()
@@ -774,6 +798,9 @@ extension GameScene {
 
     func roomClearedNow() {
         roomCleared = true
+        Audio.shared.play(.realm(runData.depth))
+        Audio.shared.set(intensity: 0)
+        sfx(.clear, 0.6)
         for pr in projectiles where pr.hostile { pr.dead = true }
         runData.souls += 1
         if runData.roomType == .boss {

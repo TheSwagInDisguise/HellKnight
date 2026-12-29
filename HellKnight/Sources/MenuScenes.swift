@@ -30,10 +30,13 @@ private func addBackdrop(to scene: SKScene, glowColor: UIColor) {
 
 final class TitleScene: BaseScene {
     private var leaving = false
+    private var showSettings = ShotMode.name == "settings"
 
     override func didMove(to view: SKView) {
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
         backgroundColor = UIColor(hex: 0x070504)
+        Audio.shared.play(.sanctum)
+        Audio.shared.ducked = false
         build()
     }
 
@@ -66,6 +69,18 @@ final class TitleScene: BaseScene {
             addChild(shade)
         }
         addBackdrop(to: self, glowColor: Ink.blood)
+        if showSettings {
+            let dim = SKSpriteNode(color: UIColor(white: 0, alpha: 0.7), size: CGSize(width: W + 60, height: H + 60))
+            dim.zPosition = 55
+            addChild(dim)
+            let p = SettingsPanel(size: size, inGame: false, onChange: {}, onEdit: { [weak self] in self?.editPads {} }, onClose: { [weak self] in
+                self?.showSettings = false
+                self?.build()
+            })
+            p.zPosition = 60
+            addChild(p)
+            return
+        }
         if !RenderMode.is3D {
             addSpriteKnight(H)
         }
@@ -88,29 +103,40 @@ final class TitleScene: BaseScene {
         sub.position = CGPoint(x: 0, y: ty - fs * 0.5 - 22)
         sub.zPosition = 3
         addChild(sub)
-        let tap = makeLabel("TOUCH TO BEGIN", size: 14, color: Ink.bone, font: Font.bold, kern: 4)
-        tap.position = CGPoint(x: 0, y: -H * 0.38)
+        let saved = RunStore.load()
+        let tap = makeLabel(saved == nil ? "TOUCH TO BEGIN" : "OR TOUCH ANYWHERE FOR THE SANCTUM", size: saved == nil ? 14 : 10, color: Ink.bone, font: Font.bold, kern: saved == nil ? 4 : 2)
+        tap.position = CGPoint(x: 0, y: saved == nil ? -H * 0.38 : -H / 2 + 20)
         tap.zPosition = 3
         addChild(tap)
         tap.run(.repeatForever(.sequence([.fadeAlpha(to: 0.3, duration: 0.9), .fadeAlpha(to: 1, duration: 0.9)])))
-        let mode = Button(RenderMode.is3D ? "Graphics: 3D" : "Graphics: 2D", size: CGSize(width: 190, height: 34), fontSize: 12) { [weak self] in
+        if let run = saved {
+            let go = Button("Continue", size: CGSize(width: 270, height: 46), accent: Ink.blood, fontSize: 17) { [weak self] in self?.leave(to: { GameScene(size: $0, runData: run) }) }
+            go.label.position.y = 7
+            let sub = makeLabel(RunStore.place(run), size: 11, color: Ink.gold, font: Font.medium)
+            sub.position = CGPoint(x: 0, y: -12)
+            sub.zPosition = 1
+            go.addChild(sub)
+            go.zPosition = 60
+            go.position = CGPoint(x: 0, y: -H / 2 + 56)
+            addChild(go)
+        }
+        let set = Button("Settings", size: CGSize(width: 130, height: 34), fontSize: 12) { [weak self] in
             guard let self = self, !self.leaving else { return }
-            RenderMode.is3D.toggle()
-            (self.view?.window?.rootViewController as? GameViewController)?.apply3D()
+            self.showSettings = true
             self.build()
         }
-        mode.zPosition = 60
-        mode.position = CGPoint(x: W / 2 - 150, y: -H / 2 + 44)
-        addChild(mode)
-        guard RenderMode.is3D else { return }
-        let fps = Button(RenderMode.showsStats ? "Speed readout: on" : "Speed readout: off", size: CGSize(width: 190, height: 34), fontSize: 12) { [weak self] in
-            guard let self = self, !self.leaving else { return }
-            RenderMode.showsStats.toggle()
-            self.build()
-        }
-        fps.zPosition = 60
-        fps.position = CGPoint(x: -W / 2 + 150, y: -H / 2 + 44)
-        addChild(fps)
+        set.zPosition = 60
+        set.position = CGPoint(x: W / 2 - 120, y: -H / 2 + 44)
+        addChild(set)
+    }
+
+    private func leave(to make: (CGSize) -> BaseScene) {
+        guard !leaving, let v = view else { return }
+        leaving = true
+        sfx(.door)
+        let s = make(size)
+        s.scaleMode = .resizeFill
+        v.presentScene(s, transition: .fade(with: .black, duration: 0.8))
     }
 
     private func addSpriteKnight(_ H: CGFloat) {
@@ -145,12 +171,12 @@ final class TitleScene: BaseScene {
     }
 
     override func touchDown(_ t: UITouch) {
-        guard !leaving, let v = view else { return }
-        leaving = true
-        sfx(.door)
-        let s = SanctumScene(size: size)
-        s.scaleMode = .resizeFill
-        v.presentScene(s, transition: .fade(with: .black, duration: 0.8))
+        guard !showSettings else { return }
+        leave(to: { SanctumScene(size: $0) })
+    }
+
+    override func padConfirm() {
+        if !showSettings { leave(to: { SanctumScene(size: $0) }) }
     }
 }
 
@@ -158,10 +184,13 @@ final class TitleScene: BaseScene {
 
 final class SanctumScene: BaseScene {
     var showVows = ShotMode.name == "vows"
+    private var sureNew = false
 
     override func didMove(to view: SKView) {
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
         backgroundColor = UIColor(hex: 0x080504)
+        Audio.shared.play(.sanctum)
+        Audio.shared.ducked = false
         build()
     }
 
@@ -261,10 +290,29 @@ final class SanctumScene: BaseScene {
         blurb.zPosition = 10
         addChild(blurb)
 
-        let start = Button("BEGIN DESCENT", size: CGSize(width: colW - 30, height: 46), accent: Ink.blood, fontSize: 19) { [weak self] in
-            self?.startRun()
+        // With a run waiting, going on with it is the main choice; a new one asks first, since it ends the old one.
+        let saved = RunStore.load()
+        let wide = saved == nil ? colW - 30 : (colW - 38) * 0.6
+        let start = Button(saved == nil ? "BEGIN DESCENT" : "CONTINUE", size: CGSize(width: wide, height: 46), accent: Ink.blood, fontSize: 19) { [weak self] in
+            self?.startRun(saved)
         }
-        start.position = CGPoint(x: leftX, y: B + 34)
+        start.position = CGPoint(x: saved == nil ? leftX : leftX - (colW - 30 - wide) / 2, y: B + 34)
+        if let run = saved {
+            let w = colW - 38 - wide
+            let fresh = Button(sureNew ? "End old run?" : "New run", size: CGSize(width: w, height: 46), accent: sureNew ? UIColor(hex: 0xff7a2a) : nil, fontSize: 13) { [weak self] in
+                guard let self = self else { return }
+                if self.sureNew {
+                    run.end(won: false)
+                    self.startRun(nil)
+                } else {
+                    self.sureNew = true
+                    self.build()
+                }
+            }
+            fresh.position = CGPoint(x: leftX + (colW - 30 - w) / 2, y: B + 34)
+            fresh.zPosition = 10
+            addChild(fresh)
+        }
         start.zPosition = 10
         addChild(start)
         start.run(.repeatForever(.sequence([.scale(to: 1.03, duration: 0.8), .scale(to: 1, duration: 0.8)])))
@@ -416,10 +464,10 @@ final class SanctumScene: BaseScene {
         if W > 700 { addChild(tip) }
     }
 
-    func startRun() {
+    func startRun(_ saved: RunState?) {
         guard let v = view else { return }
         let weapon = WeaponKind(rawValue: Meta.shared.data.weapon) ?? .blade
-        let run = RunState(weapon: weapon)
+        let run = saved ?? RunState(weapon: weapon)
         let g = GameScene(size: size, runData: run)
         sfx(.door)
         v.presentScene(g, transition: .fade(with: .black, duration: 0.8))

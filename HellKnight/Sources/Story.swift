@@ -5,8 +5,8 @@ import UIKit
 enum Voice: String {
     case ignar, sereth, kharos, vey, ombrae, keeper, gorrath, vexis, malphor
 
-    static func of(_ p: Patron) -> Voice { [.ignar, .sereth, .kharos, .vey, .ombrae][p.rawValue] }
-    static func guardian(_ depth: Int) -> Voice { [.gorrath, .vexis, .malphor][min(max(depth, 0), 2)] }
+    static func of(_ p: Patron) -> Voice { ([.ignar, .sereth, .kharos, .vey, .ombrae] as [Voice])[p.rawValue] }
+    static func guardian(_ depth: Int) -> Voice { ([.gorrath, .vexis, .malphor] as [Voice])[min(max(depth, 0), 2)] }
 
     var name: String {
         switch self {

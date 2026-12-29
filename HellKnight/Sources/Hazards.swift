@@ -45,12 +45,14 @@ extension GameScene {
                     if rect.insetBy(dx: -8, dy: -8).contains(p.position) && p.dashTime <= 0 {
                         hurtPlayer(12, from: s.pos)
                     }
-                    for e in enemies where e.alive && !(e is Boss) && !(e is Wisp) && rect.contains(e.position) {
+                    for e in enemies where e.canHit && !(e is Boss) && !e.flies && rect.contains(e.position) {
                         dealDamage(e, 18, color: Ink.blood.scaled(1.4))
                     }
                 }
             }
         }
+
+        updatePools(dt)
 
         // Burning pools hurt anyone standing in them.
         hazardTick -= dt
@@ -59,7 +61,7 @@ extension GameScene {
             if room.cellAt(p.position) == .lava && p.dashTime <= 0 {
                 hurtPlayer(7, from: nil)
             }
-            for e in enemies where e.alive && !(e is Boss) && !(e is Wisp) && room.cellAt(e.position) == .lava {
+            for e in enemies where e.canHit && !(e is Boss) && !e.flies && room.cellAt(e.position) == .lava {
                 e.applyBurn(dps: 10, time: 2)
             }
         }

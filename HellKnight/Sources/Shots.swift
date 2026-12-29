@@ -55,7 +55,7 @@ enum ShotMode {
                 run.room = 2
             case "game2":
                 run.depth = 2
-                run.room = 4
+                run.room = 5
             case "boss":
                 run.depth = 0
                 run.room = 6
@@ -65,6 +65,12 @@ enum ShotMode {
             case "foes":
                 run.depth = 1
                 run.room = 2
+            case "foes2":
+                run.depth = 0
+                run.room = 2
+            case "champ0", "champ1", "champ2":
+                run.depth = shot == "champ1" ? 1 : (shot == "champ2" ? 2 : 0)
+                run.room = 4
             case "shop":
                 run.depth = 2
                 run.room = 3
@@ -95,9 +101,14 @@ extension GameScene {
         if runData.depth >= 1 { kinds.append(.priest) }
         if shot == "foes" { kinds = [.imp, .archer, .brute, .wisp, .priest] }
         if shot == "slice" { kinds = [.imp, .imp, .imp, .imp, .imp] }
-        if shot == "foes" {         // a still line-up around the knight
+        if shot == "foes2" { kinds = [.hound, .slagcaster, .crawler, .warden, .stalker, .gloomeye] }
+        if let s = shot, s.hasPrefix("champ") {
+            finishSpawn(.champion, at: CGPoint(x: b.midX, y: b.midY + 90))
+            return
+        }
+        if shot == "foes" || shot == "foes2" {         // a still line-up around the knight
             for (i, k) in kinds.enumerated() {
-                finishSpawn(k, at: player.position + CGPoint(angle: CGFloat(i) * 0.62 - 0.45, length: 175))
+                finishSpawn(k, at: player.position + CGPoint(angle: CGFloat(i) * (shot == "foes2" ? 0.55 : 0.62) - 0.45, length: shot == "foes2" ? 200 : 175))
                 enemies.last?.stun = 100
             }
             return
@@ -118,7 +129,7 @@ extension GameScene {
     func updateShot(_ dt: CGFloat) {
         shotTimer += dt
         player.invuln = 1.08      // a value where the untouchable blink is in its solid phase
-        if shot == "foes" { return }
+        if shot == "foes" || shot == "foes2" { return }
         if shotTimer < 1.6 {
             controls.move = CGPoint(x: -0.2, y: 0.9)
         } else {

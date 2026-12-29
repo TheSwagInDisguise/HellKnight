@@ -17,6 +17,7 @@ extension GameScene {
         topLayer.removeAllChildren()
         enemies.removeAll()
         projectiles.removeAll()
+        pools.removeAll()
         pickups.removeAll()
         doors.removeAll()
         breakables.removeAll()
@@ -51,7 +52,11 @@ extension GameScene {
         let slice = shot == "slice"
         room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && chance(0.5))
         resetLights()
-        stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, bossRoom: type == .boss)
+        waves = type == .combat && shot == nil ? generateWaves() : []
+        var foes = Set<EnemyKind>()
+        for w in waves { foes.formUnion(w) }
+        if type == .boss { foes = [.boss, .imp, .wisp] }
+        stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, foes: foes)
         drawRoom(pal)
         stage?.buildFloor(room, hash: cellHash)
         if let s = stage { spikes.forEach(s.addSpikes) }
@@ -90,14 +95,15 @@ extension GameScene {
                 setupShotRoom()
                 break
             }
-            waves = generateWaves()
             let m = SKNode()
             world.addChild(m)
             m.run(.sequence([.wait(forDuration: 0.8), .run { [weak self] in
                 guard let self = self else { return }
                 if self.runData.depth == 0, self.runData.room == 0, !Settings.guideDone { self.startGuide() } else { self.startFight() }
             }]))
-            if runData.isEliteRoom {
+            if runData.isChampionRoom {
+                hud.banner("Champion's Ground", "Something strong is waiting here", color: UIColor(hex: 0xff5030))
+            } else if runData.isEliteRoom {
                 hud.banner("Elite Chamber", "Survive to claim a Relic", color: Reward.elite.color)
             } else if runData.room == 0 {
                 hud.banner(pal.name, "Depth \(runData.depth + 1) of \(RunState.finalDepth + 1)", color: pal.accent.scaled(1.2))
@@ -139,7 +145,7 @@ extension GameScene {
         case .shop: label = "Merchant"
         case .rest: label = "Rest Shrine"
         case .altar: label = "Cursed Altar"
-        case .combat: label = runData.isEliteRoom ? "Elite Chamber" : "Chamber \(runData.room + 1)"
+        case .combat: label = runData.isEliteRoom ? "Elite Chamber" : runData.isChampionRoom ? "Champion's Ground" : "Chamber \(runData.room + 1)"
         }
         setKerned(hud.roomLabel, "\(pal.name) · \(label)".uppercased(), kern: 2.5)
     }
@@ -555,8 +561,9 @@ extension GameScene {
                                           (.souls, 1.4), (.anvil, 1.1)]
         let wasSpecial = runData.roomType == .rest || runData.roomType == .altar
         if runData.room >= 1 { pool.append((.elite, 1.3)) }
-        if runData.room >= 1 && !wasSpecial { pool.append((.altar, 1.0)) }
-        if runData.room >= 2 && !wasSpecial { pool.append((.rest, runData.hp < runData.maxHp * 0.6 ? 1.6 : 0.8)) }
+        let champion = runData.room + 1 == 4       // the next chamber has to be a fight
+        if runData.room >= 1 && !wasSpecial && !champion { pool.append((.altar, 1.0)) }
+        if runData.room >= 2 && !wasSpecial && !champion { pool.append((.rest, runData.hp < runData.maxHp * 0.6 ? 1.6 : 0.8)) }
         var out: [Reward] = []
         while out.count < n && !pool.isEmpty {
             let total = pool.reduce(CGFloat(0)) { $0 + $1.1 }
@@ -661,9 +668,14 @@ extension GameScene {
         let count = elite ? 2 : (r <= 1 ? 2 : 3)
         let roster: [EnemyKind]
         switch d {
-        case 0: roster = r < 2 ? [.imp, .imp, .archer, .wisp] : [.imp, .imp, .archer, .wisp, .brute]
-        case 1: roster = [.imp, .archer, .wisp, .brute, .priest]
-        default: roster = [.imp, .archer, .wisp, .brute, .priest, .priest, .brute]
+        case 0:
+            switch r {
+            case 0: roster = [.imp, .imp, .archer, .wisp]
+            case 1: roster = [.imp, .imp, .archer, .wisp, .hound]
+            default: roster = [.imp, .imp, .archer, .wisp, .brute, .hound, .hound, .slagcaster]
+            }
+        case 1: roster = [.imp, .archer, .wisp, .brute, .priest, .crawler, .crawler, .warden, .warden]
+        default: roster = [.imp, .archer, .wisp, .brute, .priest, .warden, .stalker, .stalker, .gloomeye, .gloomeye]
         }
         var result: [[EnemyKind]] = []
         for wi in 0..<count {
@@ -680,6 +692,7 @@ extension GameScene {
             }
             result.append(wave)
         }
+        if runData.isChampionRoom { result[result.count - 1] = d > 0 ? [.champion, .imp, .imp] : [.champion] }
         return result
     }
 
@@ -711,7 +724,7 @@ extension GameScene {
     func spawnEnemy(_ k: EnemyKind, at pos: CGPoint) {
         pendingSpawns += 1
         sfx(.portal, k == .boss ? 1 : 0.45)
-        let big = k == .boss
+        let big = k == .boss || k == .champion
         let portal = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: big ? 280 : 120, height: big ? 280 : 120))
         portal.color = Ink.blood
         portal.colorBlendFactor = 1
@@ -751,6 +764,13 @@ extension GameScene {
         case .wisp: e = Wisp(depth: d)
         case .priest: e = Priest(depth: d)
         case .boss: e = Boss(depth: d)
+        case .hound: e = Hound(depth: d)
+        case .slagcaster: e = Slagcaster(depth: d)
+        case .crawler: e = Crawler(depth: d)
+        case .warden: e = Warden(depth: d)
+        case .stalker: e = Stalker(depth: d)
+        case .gloomeye: e = GloomEye(depth: d)
+        case .champion: e = Champion(depth: d)
         }
         e.maxHp *= runData.enemyHpMult
         e.dmgMult *= runData.enemyDmgMult
@@ -760,7 +780,7 @@ extension GameScene {
             b.enrageAt = 0.75
         }
         e.hp = e.maxHp
-        if k != .boss && (runData.isEliteRoom || chance(0.04 + 0.08 * CGFloat(d) + 0.02 * CGFloat(runData.room) + runData.eliteBonus)) {
+        if !e.isLarge && (runData.isEliteRoom || chance(0.04 + 0.08 * CGFloat(d) + 0.02 * CGFloat(runData.room) + runData.eliteBonus)) {
             e.makeElite()
         }
         e.position = room.resolve(pos, e.radius)
@@ -774,6 +794,14 @@ extension GameScene {
             e.light = makeLight(radius: 200, color: e.deathColor, alpha: 0.75)
         } else if let bs = e as? Boss {
             e.light = makeLight(radius: 420, color: bs.color, alpha: 0.8)
+        } else if let c = e as? Champion {
+            e.light = makeLight(radius: 320, color: c.color, alpha: 0.75)
+            hud.banner(c.title, "Champion of the \(Palette.of(d).name)", color: c.color)
+            sfx(.roar, 0.8)
+            addShake(8)
+            Haptics.heavy()
+        } else if k == .gloomeye || k == .slagcaster {
+            e.light = makeLight(radius: 170, color: e.deathColor, alpha: 0.5)
         }
         flashLight(at: pos, radius: 260, color: Ink.blood, alpha: 0.8, duration: 0.5)
         burst(at: pos, color: Ink.blood, count: 10, speed: 140)

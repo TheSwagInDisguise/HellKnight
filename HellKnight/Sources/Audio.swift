@@ -6,6 +6,7 @@ import UIKit
 enum Sfx: String, CaseIterable {
     case swing, swingPike, swingFist, hit, hitHeavy, enemyHurt, playerHurt, dash, cast, special, slam, death, explode
     case shoot, orbs, pickup, coin, heal, boon, door, roar, urn, spikes, portal, lightning, step, ui, clear, defeat, victory
+    case block, growl, dig, charge, beam
 }
 
 func sfx(_ s: Sfx, _ volume: Float = 1) { Audio.shared.play(s, volume: volume) }

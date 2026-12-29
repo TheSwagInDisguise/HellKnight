@@ -14,6 +14,7 @@ final class GameScene: BaseScene {
     var player: Player!
     var room: Room!
     var enemies: [Enemy] = []
+    var pools: [FirePool] = []
     var projectiles: [Projectile] = []
     var pickups: [Pickup] = []
     var doors: [Door] = []
@@ -145,7 +146,9 @@ final class GameScene: BaseScene {
         controls.tick(dt)
         updateCamera(dt)
         updateLighting(dt)
-        hud.refresh(runData, player, boss)
+        var big: Enemy? = boss
+        if big == nil { big = enemies.first(where: { $0.alive && $0.barName != nil }) }
+        hud.refresh(runData, player, big)
         if let p = player {
             controls.setReady(.special, p.specialCD <= 0)
             controls.setReady(.cast, p.castCharges > 0)

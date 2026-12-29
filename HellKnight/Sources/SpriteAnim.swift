@@ -59,6 +59,8 @@ final class Animator {
     let sheet: SpriteSheet
     weak var sprite: SKSpriteNode?
     private(set) var current = ""
+    /// What was asked for, even when this sheet has no such row; the 3D models often do.
+    private(set) var asked = ""
     private var frames: [SKTexture] = []
     private var time: CGFloat = 0
     private var fps: CGFloat = 12
@@ -80,7 +82,7 @@ final class Animator {
     /// Loop an animation (keeps its phase if it is already playing).
     func play(_ name: String, fps: CGFloat) {
         self.fps = fps
-        if name == current && loops { return }
+        if name == asked && loops { return }
         start(name, loops: true)
     }
 
@@ -93,6 +95,7 @@ final class Animator {
     private func start(_ name: String, loops: Bool) {
         let n = sheet.has(name) ? name : "idle"
         current = n
+        asked = name
         frames = sheet.frames(n)
         self.loops = loops
         time = 0

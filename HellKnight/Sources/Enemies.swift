@@ -3,9 +3,10 @@ import UIKit
 
 enum EnemyKind: Int {
     case imp, archer, brute, wisp, priest, boss
+    case hound, slagcaster, crawler, warden, stalker, gloomeye, champion
 
     var cost: Int {
-        let c = [1, 2, 3, 1, 3, 10]
+        let c = [1, 2, 3, 1, 3, 10, 2, 3, 2, 3, 3, 3, 10]
         return c[rawValue]
     }
 }
@@ -42,6 +43,13 @@ class Enemy: SKNode {
     var loopOverride: String?
     var walkPhase = CGFloat.random(in: 0...6)
     var walkAmount: CGFloat = 0
+    /// Floats over chasms, fire and spikes.
+    var flies = false
+    /// Underground or between places: can't be seen, hit or bumped into.
+    var buried = false
+    /// The flat view's stand-in colour for foes that borrow another's sprites.
+    var restTint: CGFloat = 0
+    var restColor = UIColor.white
 
     let up = Billboard()
     let sprite: SKSpriteNode
@@ -94,6 +102,33 @@ class Enemy: SKNode {
     }
 
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    var canHit: Bool { alive && !buried }
+    /// Guardians and champions: never shoved, flinched or knocked into a chasm.
+    var isLarge: Bool { false }
+    /// Shown over the long health bar at the top of the screen.
+    var barName: String? { nil }
+
+    /// Share of a blow that gets through; `dir` is the way the blow is travelling.
+    func guardFactor(_ dir: CGPoint) -> CGFloat { 1 }
+
+    func blocks(_ dir: CGPoint) -> Bool { abs(angleDiff((dir * -1).angle, heading)) < 1.05 }
+
+    func turn(to a: CGFloat, rate: CGFloat, _ dt: CGFloat) {
+        face(CGPoint(angle: heading + clamp(angleDiff(a, heading), -rate * dt, rate * dt)))
+    }
+
+    func rest(_ c: UIColor) {
+        restColor = c
+        restTint = 0.4
+        sprite.color = c
+        sprite.colorBlendFactor = restTint
+    }
+
+    /// Back to normal after a colour flash.
+    private func settle(_ t: TimeInterval) -> SKAction {
+        restTint > 0 ? .colorize(with: restColor, colorBlendFactor: restTint, duration: t) : .colorize(withColorBlendFactor: 0, duration: t)
+    }
 
     var moveSpeed: CGFloat { baseSpeed * (chillTime > 0 ? (1 - chillAmount) : 1) }
 
@@ -148,11 +183,12 @@ class Enemy: SKNode {
         if knockVel.length > 1 {
             position = position + knockVel * dt
             knockVel = knockVel * max(0, 1 - 9 * dt)
-            if knockVel.length > 60 && !(self is Boss) && !(self is Wisp) && game.room.cellAt(position) == .pit {
+            if knockVel.length > 60 && !isLarge && !flies && game.room.cellAt(position) == .pit {
                 game.enemyFell(self)
                 return
             }
         }
+        hpBack.alpha = buried ? 0 : 1
         if stun > 0 {
             stun -= dt
         } else {
@@ -215,14 +251,14 @@ class Enemy: SKNode {
     }
 
     func flashHit() {
-        if let a = animator, !(self is Boss), !a.busy || a.current == "hurt" {
+        if let a = animator, !isLarge, !a.busy || a.current == "hurt" {
             a.once("hurt", duration: 0.2)
         }
         sprite.removeAction(forKey: "flash")
         sprite.run(.sequence([
             .colorize(with: .white, colorBlendFactor: 1, duration: 0),
             .wait(forDuration: 0.06),
-            .colorize(withColorBlendFactor: 0, duration: 0.08),
+            settle(0.08),
         ]), withKey: "flash")
         let tilt: CGFloat = animator != nil ? 0 : (sprite.xScale > 0 ? -0.16 : 0.16)
         sprite.removeAction(forKey: "tilt")
@@ -244,7 +280,7 @@ class Enemy: SKNode {
         sprite.removeAction(forKey: "flash")
         sprite.run(.sequence([
             .colorize(with: Ink.blood, colorBlendFactor: 0.75, duration: TimeInterval(duration * 0.8)),
-            .colorize(withColorBlendFactor: 0, duration: TimeInterval(duration * 0.2)),
+            settle(TimeInterval(duration * 0.2)),
         ]), withKey: "flash")
     }
 }
@@ -446,6 +482,7 @@ final class Wisp: Enemy {
     init(depth: Int) {
         super.init(kind: .wisp, depth: depth, texture: Tex.wisp(), spriteSize: CGSize(width: 46, height: 58), radius: 14, hp: 22, speed: 160)
         phase = rnd(0, 6)
+        flies = true
         let acc = Palette.of(depth).accent
         sprite.color = acc
         sprite.colorBlendFactor = 0.45
@@ -594,6 +631,8 @@ final class Boss: Enemy {
 
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override var barName: String? { bossName }
+    override var isLarge: Bool { true }
     var shortName: String { bossName.components(separatedBy: ",").first ?? bossName }
 
     override func think(_ dt: CGFloat, game: GameScene) {

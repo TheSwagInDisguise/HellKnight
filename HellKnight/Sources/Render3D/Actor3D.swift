@@ -194,7 +194,7 @@ final class Actor3D {
 
     /// The 2D animator owns timing, so hit-stop, attack speed and windups carry over exactly.
     func pose(_ a: Animator, alias: String?, dying: Float?, _ dt: Float) {
-        var name = a.current
+        var name = a.asked
         var phase = a.phase
         if let d = dying {
             name = "death"

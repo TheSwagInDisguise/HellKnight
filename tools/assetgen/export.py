@@ -6,7 +6,7 @@ Assets: knight, imp, archer, brute, wisp, priest, gorrath, vexis, malphor, knigh
 import argparse, os, sys, time
 from PIL import Image
 from lib import *
-import knight, imp, cinder, foes, bosses, realms
+import knight, imp, cinder, foes, foes2, bosses, realms
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../HellKnight/Models3D')
 
@@ -88,7 +88,7 @@ def kit(parts, name, size, work):
     return n, path
 
 
-CHARS = {'knight': (knight.BONES, knight.build), 'imp': (imp.BONES, imp.build), **foes.MODELS, **bosses.MODELS}
+CHARS = {'knight': (knight.BONES, knight.build), 'imp': (imp.BONES, imp.build), **foes.MODELS, **foes2.MODELS, **bosses.MODELS}
 SIZE = {'gorrath': 2048, 'vexis': 2048, 'malphor': 2048}
 KITS = {'cinder_kit': (cinder.KIT, 2048), **realms.KITS}
 

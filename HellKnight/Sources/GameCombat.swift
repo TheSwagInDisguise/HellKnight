@@ -82,7 +82,7 @@ extension GameScene {
         let base = steering ? mv.angle : player.facing
         var best: Enemy?
         var bestScore = CGFloat.greatestFiniteMagnitude
-        for e in enemies where e.alive {
+        for e in enemies where e.canHit {
             let d = e.position - player.position
             let dist = d.length
             if dist > range { continue }
@@ -226,7 +226,7 @@ extension GameScene {
         burst(at: p.position, color: UIColor(white: 0.8, alpha: 1), count: 6, speed: 120)
         if runData.has(.stormStep) {
             let m = runData.pm(.stormStep)
-            let targets = enemies.filter { $0.alive && $0.position.distance(to: p.position) < 260 }
+            let targets = enemies.filter { $0.canHit && $0.position.distance(to: p.position) < 260 }
                 .sorted { $0.position.distance(to: p.position) < $1.position.distance(to: p.position) }
                 .prefix(3)
             for e in targets {
@@ -250,7 +250,7 @@ extension GameScene {
         var hits = 0
         var leeched = false
         let full = arc >= .pi * 1.99
-        for e in enemies where e.alive {
+        for e in enemies where e.canHit {
             let d = e.position - origin
             let dist = d.length
             if dist - e.radius > range { continue }
@@ -262,7 +262,7 @@ extension GameScene {
             hitEnemy(e, base: damage, slot: slot, dir: d.normalized, knock: knock, leech: &leeched)
         }
         hitBreakables(origin: origin, range: range, angle: angle, arc: arc)
-        for pr in projectiles where pr.hostile && !pr.dead {
+        for pr in projectiles where pr.hostile && !pr.dead && pr.lob == nil {
             let d = pr.position - origin
             if d.length < range + 8 && (full || abs(angleDiff(d.angle, angle)) < arc / 2 + 0.25) {
                 pr.dead = true
@@ -275,6 +275,13 @@ extension GameScene {
     func hitEnemy(_ e: Enemy, base: CGFloat, slot: Slot?, dir: CGPoint, knock: CGFloat, leech: inout Bool) {
         guard e.alive else { return }
         var dmg = base * runData.damageMult
+        let through = e.guardFactor(dir)
+        if through < 1 {
+            dmg *= through
+            floatText("BLOCKED", at: e.position, height: e.bodyHeight, color: Ink.bone, size: 12)
+            burst(at: e.position - dir * e.radius, color: UIColor(hex: 0xffe0a0), count: 6, speed: 170, size: 5, life: 0.2)
+            sfx(.block, 0.6)
+        }
         var crit = false
         if let s = slot, let b = runData.slots[s] {
             let m = b.rarity.mult
@@ -334,14 +341,14 @@ extension GameScene {
             e.light = nil
             l.run(.sequence([.fadeOut(withDuration: 0.4), .removeFromParent()]))
         }
-        burst(at: e.position, color: e.deathColor, count: e is Boss ? 50 : 16, speed: e is Boss ? 420 : 240)
-        splat(at: e.position, size: e is Boss ? 260 : 80 + e.radius * 2, color: Ink.black, alpha: 0.85, fade: 14)
-        splat(at: e.position, size: e is Boss ? 160 : 40 + e.radius, color: Ink.blood, alpha: 0.6, fade: 14)
+        burst(at: e.position, color: e.deathColor, count: e.isLarge ? 50 : 16, speed: e.isLarge ? 420 : 240)
+        splat(at: e.position, size: e.isLarge ? 260 : 80 + e.radius * 2, color: Ink.black, alpha: 0.85, fade: 14)
+        splat(at: e.position, size: e.isLarge ? 160 : 40 + e.radius, color: Ink.blood, alpha: 0.6, fade: 14)
         sfx(.death, 0.5)
         if rewards {
             runData.kills += 1
             runData.souls += e.elite ? 3 : 1
-            if !(e is Boss) && chance(0.28) {
+            if !e.isLarge && chance(0.28) {
                 let c = Pickup(reward: nil, coinValue: Int.random(in: 3...8) + 2 * runData.depth)
                 c.position = e.position
                 c.zPosition = 4
@@ -356,10 +363,11 @@ extension GameScene {
             }
         }
         if let b = e as? Boss, b === boss { bossDefeated() }
+        if let c = e as? Champion { championDefeated(c) }
         if let a = e.animator {
             e.sprite.removeAllActions()
-            e.sprite.run(a.action("death", duration: e is Boss ? 1.2 : 0.55))
-            e.run(.sequence([.wait(forDuration: e is Boss ? 1.6 : 0.6), .fadeOut(withDuration: 0.35), .removeFromParent()]))
+            e.sprite.run(a.action("death", duration: e.isLarge ? 1.2 : 0.55))
+            e.run(.sequence([.wait(forDuration: e.isLarge ? 1.6 : 0.6), .fadeOut(withDuration: 0.35), .removeFromParent()]))
         } else {
             e.run(.sequence([.group([.fadeOut(withDuration: 0.25), .scale(to: 1.3, duration: 0.25)]), .removeFromParent()]))
         }
@@ -370,7 +378,7 @@ extension GameScene {
         var hitSet: Set<ObjectIdentifier> = [ObjectIdentifier(start)]
         for _ in 0..<jumps {
             let from = current.position
-            let candidates = enemies.filter { $0.alive && !hitSet.contains(ObjectIdentifier($0)) && $0.position.distance(to: from) < 220 }
+            let candidates = enemies.filter { $0.canHit && !hitSet.contains(ObjectIdentifier($0)) && $0.position.distance(to: from) < 220 }
             guard let next = candidates.min(by: { $0.position.distance(to: from) < $1.position.distance(to: from) }) else { break }
             hitSet.insert(ObjectIdentifier(next))
             lightningBolt(from: from, to: next.position, fromHeight: 30, toHeight: 30)
@@ -400,7 +408,7 @@ extension GameScene {
                 hurtPlayer(damage, from: p)
             }
         } else {
-            for e in enemies where e.alive && e.position.distance(to: p) < radius + e.radius {
+            for e in enemies where e.canHit && e.position.distance(to: p) < radius + e.radius {
                 dealDamage(e, damage * runData.damageMult, color: color)
             }
             hitBreakables(origin: p, range: radius, angle: 0, arc: .pi * 2)
@@ -531,6 +539,15 @@ extension GameScene {
             pr.life -= dt
             pr.position = pr.position + pr.vel * dt
             pr.zPosition = depthZ(pr.position) + 0.5
+            if let l = pr.lob {
+                pr.height = 40 + 130 * sin(clamp(1 - pr.life / l.time, 0, 1) * .pi)
+                pr.art.position.y = pr.height
+                if pr.life <= 0 {
+                    pr.dead = true
+                    l.land()
+                }
+                continue
+            }
             if pr.life <= 0 {
                 pr.dead = true
                 continue
@@ -549,7 +566,7 @@ extension GameScene {
                 for u in breakables where !u.broken && pr.position.distance(to: u.position) < pr.radius + u.radius {
                     breakUrn(u)
                 }
-                for e in enemies where e.alive && !pr.hitSet.contains(ObjectIdentifier(e)) {
+                for e in enemies where e.canHit && !pr.hitSet.contains(ObjectIdentifier(e)) {
                     if pr.position.distance(to: e.position) < pr.radius + e.radius {
                         pr.hitSet.insert(ObjectIdentifier(e))
                         var l = false
@@ -627,23 +644,23 @@ extension GameScene {
         if n >= 2 {
             for i in 0..<(n - 1) {
                 let a = enemies[i]
-                if !a.alive { continue }
+                if !a.canHit { continue }
                 for j in (i + 1)..<n {
                     let b = enemies[j]
-                    if !b.alive { continue }
+                    if !b.canHit { continue }
                     let d = b.position - a.position
                     let md = a.radius + b.radius
                     let l = d.length
                     if l < md && l > 0.01 {
                         let push = d * ((md - l) / l * 0.5)
-                        if !(a is Boss) { a.position = a.position - push }
-                        if !(b is Boss) { b.position = b.position + push }
+                        if !a.isLarge { a.position = a.position - push }
+                        if !b.isLarge { b.position = b.position + push }
                     }
                 }
             }
         }
         guard let p = player, p.dashTime <= 0 else { return }
-        for e in enemies where e.alive {
+        for e in enemies where e.canHit {
             let d = p.position - e.position
             let md = e.radius + p.radius - 4
             let l = d.length

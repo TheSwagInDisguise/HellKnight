@@ -108,10 +108,20 @@ def victory(k):
     return norm(wet(fit(*[(at, brass(hz(m), .62 if at < 2 else 2.4, .05, .5 if at < 2 else 1.4) * .42) for at, ms in parts for m in ms], *[(at, taiko(1.1) * .7) for at, _ in parts],
                         *[(2.1, choir(hz(m), 2.4, .3, 1.4) * .6) for m in (62, 66, 69, 74)], *[(2.1 + i * .1, bell(hz(m), 3) * .2) for i, m in enumerate((74, 78, 81, 86))]), 2.6, .4), .85)
 
+def block(k): return norm(wet(np.tanh(fit((0, anvil(520 + 60 * k, .7) * .8), (0, crunch(.06, 900, 5200, .012)), (0, thump(170, 80, .12, .035) * .7)) * 1.3), .5, .16), .6)
+def snarl(k): return norm(fit((0, growl(.5, 118 + 16 * k, 78, 1.0, ((520, 1), (1200, .8), (2600, .35))) * adsr(int(.5 * SR), .05, .2)), (.0, crunch(.4, 1200, 4200, .14) * .15)), .6)
+def dig(k): return norm(wet(fit((0, debris(.6, 60, 250, 2200)), (0, crunch(.45, 90, 900, .13) * .7), (0, thump(95, 42, .3, .08) * .6)), .4, .14), .6)
+def charge(k):
+    x = t(.88); s = sum(np.sin(glide(.88, f, f * 2.6, 1.4)) for f in (146.8, 220, 331)) / 3 * (x / .88) ** 1.2 * (.75 + .25 * np.sin(2 * np.pi * (9 + 14 * x) * x))
+    return norm(wet(fit((0, s), (0, whoosh(.88, 500, 3600, .95, 2.4) * .35)), .6, .22), .45)
+def beam(k):
+    x = t(.55); s = np.tanh(sum(np.sin(glide(.55, f, f * .6) + 2.5 * np.sin(2 * np.pi * 61 * x)) for f in (294, 441, 880)) * 1.2) * decay(.55, .16, .004)
+    return norm(wet(np.tanh(fit((0, s * .7), (0, crunch(.4, 600, 6500, .07) * .9), (0, thump(140, 40, .4, .12) * .9)) * 1.3), .9, .26), .7)
+
 
 # name -> (function, number of takes)
 ALL = dict(swing=(swing, 3), swingPike=(swing_pike, 3), swingFist=(swing_fist, 3), hit=(hit, 4), hitHeavy=(hit_heavy, 2), enemyHurt=(enemy_hurt, 3),
            playerHurt=(player_hurt, 2), dash=(dash, 2), cast=(cast, 2), special=(special, 1), slam=(slam, 1), death=(death, 3), explode=(explode, 2),
            shoot=(shoot, 2), orbs=(orbs, 2), pickup=(pickup, 1), coin=(coin, 3), heal=(heal, 1), boon=(boon, 1), door=(door, 1), roar=(roar, 2),
            urn=(urn, 2), spikes=(spikes, 1), portal=(portal, 1), lightning=(lightning, 2), step=(step, 4), ui=(ui, 1), clear=(clear, 1),
-           defeat=(defeat, 1), victory=(victory, 1))
+           defeat=(defeat, 1), victory=(victory, 1), block=(block, 3), growl=(snarl, 3), dig=(dig, 2), charge=(charge, 1), beam=(beam, 2))

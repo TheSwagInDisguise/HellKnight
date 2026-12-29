@@ -9,7 +9,7 @@ import numpy as np
 from lib import v3, unit          # loads bpy, which provides mathutils
 from mathutils import Quaternion, Vector
 from rigpose import Solver, euler, rot, frame_quat
-import knight, imp, foes, bosses, foeclips
+import knight, imp, foes, foes2, foeclips2, bosses, foeclips
 
 FPS = 30
 
@@ -234,6 +234,9 @@ SETS = {'knight': (knight.BONES, KNIGHT, knight_pose), 'imp': (imp.BONES, IMP, i
 for _n, (_b, _f) in {**foes.MODELS, **bosses.MODELS}.items():
     if _n not in SETS:
         SETS[_n] = (_b, getattr(foeclips, _n.upper()), foeclips.pose)
+
+for _n, _c in (('hound', 'HOUND'), ('ashmaw', 'HOUND'), ('slagcaster', 'SLAG'), ('crawler', 'CRAWL'), ('warden', 'WARDEN'), ('morrow', 'WARDEN'), ('stalker', 'STALK'), ('gloomeye', 'EYE'), ('nhal', 'EYE')):
+    SETS[_n] = (foes2.MODELS[_n][0], getattr(foeclips2, _c), foeclips.pose)
 
 
 def poses(name, clip):

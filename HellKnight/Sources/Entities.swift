@@ -161,8 +161,12 @@ final class Projectile: SKNode {
     var hitSet = Set<ObjectIdentifier>()
     let up = Billboard()
     let art: SKSpriteNode
+    var height: CGFloat
+    /// Set for something thrown high: how long it flies, and what happens where it lands.
+    var lob: (time: CGFloat, land: () -> Void)?
 
     init(texture: SKTexture, size: CGSize, height: CGFloat = 26) {
+        self.height = height
         art = SKSpriteNode(texture: texture, size: size)
         super.init()
         let sh = SKSpriteNode(texture: Tex.softShadow(), size: CGSize(width: 22, height: 22))

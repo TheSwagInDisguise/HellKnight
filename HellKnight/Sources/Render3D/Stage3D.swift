@@ -97,13 +97,19 @@ final class Stage3D {
     static let bosses = ["gorrath", "vexis", "malphor"]
     static func knight(_ w: WeaponKind) -> String { ["knight", "knight_pike", "knight_fists"][w.rawValue] }
 
-    func reset(_ pal: Palette, depth: Int, weapon: WeaponKind, bossRoom: Bool) {
+    func reset(_ pal: Palette, depth: Int, weapon: WeaponKind, foes: Set<EnemyKind>) {
         for c in Array(roomRoot.children) { c.removeFromParent() }
         for c in Array(actorRoot.children) { c.removeFromParent() }
         actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
         urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]; auras = []
         Kit.load(depth)
-        Actor3D.preload([Stage3D.knight(weapon), "imp", "archer", "brute", "wisp"] + (depth > 0 ? ["priest"] : []) + (bossRoom ? [Stage3D.bosses[min(depth, 2)]] : []))
+        // The champion's helpers come along with it.
+        var all = foes
+        let helpers: [EnemyKind] = [.hound, .crawler, .stalker]
+        if foes.contains(.champion) { all.insert(helpers[min(depth, 2)]) }
+        var names = [Stage3D.knight(weapon)]
+        for k in all { names.append(Stage3D.model(k, min(max(depth, 0), 2))) }
+        Actor3D.preload(names)
         view.environment.background = .color(pal.bg)
         view.environment.lighting.resource = Paint.ambient(depth)
         view.environment.lighting.intensityExponent = 1.1
@@ -291,10 +297,11 @@ final class Stage3D {
         if let a = Actor3D(look.model, yaw: e.heading) {
             a.bulk = look.size
             a.size = look.size * Float(e.spriteScale)
-            a.keepsGlow = e.kind == .boss
+            a.keepsGlow = e.isLarge
+            e.restTint = 0
+            e.sprite.colorBlendFactor = 0      // a sprite's resting tint would read as a hit flash
             if e.kind == .wisp {
                 a.ignite(e.deathColor)
-                e.sprite.colorBlendFactor = 0      // the sprite's resting tint would read as a hit flash
             }
             actorRoot.addChild(a.entity)
             actors[ObjectIdentifier(e)] = a
@@ -306,13 +313,40 @@ final class Stage3D {
 
     /// Model, scale and height in ground units for each foe. The boss sizes match their 50-unit bodies.
     private static func look(_ e: Enemy) -> (model: String, size: Float, tall: CGFloat) {
+        let d = min(max(e.depth, 0), 2)
+        let m = model(e.kind, d)
         switch e.kind {
-        case .imp: return ("imp", 1, 70)
-        case .archer: return ("archer", 1, 100)
-        case .brute: return ("brute", 1.22, 118)
-        case .wisp: return ("wisp", 0.92, 92)
-        case .priest: return ("priest", 1, 112)
-        case .boss: return (bosses[min(max(e.depth, 0), 2)], [2.0, 1.8, 1.7][min(max(e.depth, 0), 2)], 220)
+        case .imp: return (m, 1, 70)
+        case .archer: return (m, 1, 100)
+        case .brute: return (m, 1.22, 118)
+        case .wisp: return (m, 0.92, 92)
+        case .priest: return (m, 1, 112)
+        case .boss: return (m, [2.0, 1.8, 1.7][d], 220)
+        case .hound: return (m, 1.05, 70)
+        case .slagcaster: return (m, 1.05, 90)
+        case .crawler: return (m, 1, 62)
+        case .warden: return (m, 1.12, 112)
+        case .stalker: return (m, 1, 102)
+        case .gloomeye: return (m, 1, 86)
+        case .champion: return (m, [1.95, 1.5, 1.5][d], [130, 185, 140][d])
+        }
+    }
+
+    static func model(_ k: EnemyKind, _ d: Int) -> String {
+        switch k {
+        case .imp: return "imp"
+        case .archer: return "archer"
+        case .brute: return "brute"
+        case .wisp: return "wisp"
+        case .priest: return "priest"
+        case .boss: return bosses[d]
+        case .hound: return "hound"
+        case .slagcaster: return "slagcaster"
+        case .crawler: return "crawler"
+        case .warden: return "warden"
+        case .stalker: return "stalker"
+        case .gloomeye: return "gloomeye"
+        case .champion: return ["ashmaw", "morrow", "nhal"][d]
         }
     }
     private var auras: [(e: Enemy, s: SKSpriteNode)] = []
@@ -449,7 +483,7 @@ final class Stage3D {
             // Bodies stay solid for most of the 2D fade, so you never see through to their insides for long.
             a.show(alpha: e.alive ? Float(e.alpha) : min(1, Float(e.alpha) * 2.5), tint: e.sprite, pulse: e.sprite.alpha < 0.9, plain: !e.alive,
                    status: e.burnTime > 0 || e.chillTime > 0 ? e.statusGlow.color : nil)
-            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : (e.kind == .boss ? 1.2 : 0.55), dt) }
+            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : (e.isLarge ? 1.2 : 0.55), dt) }
         }
         ghosts = ghosts.compactMap { g in
             let t = g.t - dt
@@ -523,7 +557,7 @@ final class Stage3D {
                 shots[k] = nil
                 continue
             }
-            s.e.position = Ground.p(s.node.position, 26 * Ground.upright)
+            s.e.position = Ground.p(s.node.position, s.node.height * Ground.upright)
             s.e.orientation = Ground.yaw(s.node.vel.angle)
         }
     }

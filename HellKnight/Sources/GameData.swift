@@ -540,6 +540,9 @@ final class RunState: Codable {
         }
     }
 
+    /// The chamber after the merchant always belongs to the realm's champion.
+    var isChampionRoom: Bool { roomType == .combat && room == 4 }
+
     var isEliteRoom: Bool { roomType == .combat && nextReward == .elite }
 
     /// Banks the Soul Shards and records the run, whether it ended in play or was given up from the Sanctum.

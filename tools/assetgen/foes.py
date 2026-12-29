@@ -391,8 +391,8 @@ MODELS = {'archer': (ARCHER, archer), 'brute': (BRUTE, brute), 'wisp': (WISP, wi
 
 if __name__ == '__main__':
     import sys
-    import bosses
-    ALL = {**MODELS, **bosses.MODELS}
+    import bosses, foes2
+    ALL = {**MODELS, **bosses.MODELS, **foes2.MODELS}
     out = sys.argv[1]
     for name in sys.argv[2:]:
         reset()

@@ -526,7 +526,7 @@ final class HUD: SKNode {
         }
     }
 
-    func refresh(_ run: RunState, _ player: Player?, _ boss: Boss?) {
+    func refresh(_ run: RunState, _ player: Player?, _ boss: Enemy?) {
         let f = max(0, min(1, run.hp / max(1, run.maxHp)))
         hpFill.xScale = f
         hpShine.xScale = f
@@ -550,13 +550,13 @@ final class HUD: SKNode {
         }
         goldLabel.text = "\(run.gold)"
         soulLabel.text = "\(run.souls)"
-        if let b = boss, b.alive {
+        if let b = boss, b.alive, let title = b.barName {
             bossNode.isHidden = false
             roomLabel.isHidden = true
             roomDivider.isHidden = true
-            if bossName.name != b.bossName {
-                bossName.name = b.bossName
-                setKerned(bossName, b.bossName.uppercased(), kern: 2.5)
+            if bossName.name != title {
+                bossName.name = title
+                setKerned(bossName, title.uppercased(), kern: 2.5)
             }
             bossFill.xScale = max(0, b.hp / b.maxHp)
         } else {

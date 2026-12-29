@@ -34,6 +34,12 @@ enum ShotMode {
             RunStore.clear()
             Settings.guideDone = false
             return GameScene(size: size, runData: RunState(weapon: .blade))
+        case "talk":
+            Meta.shared.data.said = []
+            Meta.shared.data.met = [:]
+            Meta.shared.data.runs = 0
+            Meta.shared.data.history = []
+            return SanctumScene(size: size)
         case "chronicle":
             Meta.shared.data.runs = 7
             Meta.shared.data.wins = 1
@@ -67,7 +73,7 @@ enum ShotMode {
             case "game2":
                 run.depth = 2
                 run.room = 5
-            case "boss":
+            case "boss", "speech":
                 run.depth = 0
                 run.room = 6
             case "boss1", "boss2":

@@ -93,7 +93,7 @@ extension GameScene {
                 completion()
             })
         }
-        showChoices(title: pat.name, subtitle: "offers you a boon. Choose one.", accent: pat.color, cards: cards)
+        showChoices(title: pat.name, subtitle: "\u{201C}\(Story.greeting(pat, run: runData))\u{201D}", accent: pat.color, cards: cards, voice: .of(pat))
     }
 
     func applyBoon(_ b: Boon) {
@@ -220,13 +220,15 @@ extension GameScene {
         o.addChild(d)
         if !subtitle.isEmpty {
             let st = makeLabel(subtitle, size: 14, color: Ink.bone.withAlphaComponent(0.85), font: Font.medium)
+            st.numberOfLines = 2
+            st.preferredMaxLayoutWidth = size.width * 0.82
             st.position = CGPoint(x: 0, y: y - 38)
             st.zPosition = 1
             o.addChild(st)
         }
     }
 
-    func showChoices(title: String, subtitle: String, accent: UIColor, cards: [ChoiceCard]) {
+    func showChoices(title: String, subtitle: String, accent: UIColor, cards: [ChoiceCard], voice: Voice? = nil) {
         state = .choosing
         controls.reset()
         let W = size.width
@@ -236,11 +238,24 @@ extension GameScene {
 
         let n = CGFloat(max(cards.count, 1))
         let gap: CGFloat = 16
-        let cw = min(220, (W - 60 - (n - 1) * gap) / n)
+        // The one who offers stands to the left, where the screen is wide enough to spare the room.
+        let stand: CGFloat = voice != nil && W > 780 ? 170 : 0
+        let cw = min(220, (W - 60 - stand - (n - 1) * gap) / n)
+        if let v = voice {
+            let tall = min(H - 90, 350)
+            let face = SKSpriteNode(texture: v.face, size: CGSize(width: tall * 0.8, height: tall))
+            face.anchorPoint = CGPoint(x: 0.5, y: 0)
+            face.position = CGPoint(x: -W / 2 + (stand > 0 ? 150 : 90), y: -H / 2 - 6)
+            face.zPosition = 0.5
+            let to: CGFloat = stand > 0 ? 1 : 0.4
+            face.alpha = 0
+            face.run(.fadeAlpha(to: to, duration: 0.35))
+            o.addChild(face)
+        }
         let ch = min(250, H - 110)
         let small = cw < 190
         for (i, c) in cards.enumerated() {
-            let x = (CGFloat(i) - (n - 1) / 2) * (cw + gap)
+            let x = (CGFloat(i) - (n - 1) / 2) * (cw + gap) + stand / 2
             let b = Button("", size: CGSize(width: cw, height: ch), texture: Tex.card(cw, ch, accent: c.color, glow: c.accent)) { [weak self] in
                 self?.closeOverlay()
                 c.action()

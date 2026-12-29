@@ -9,11 +9,13 @@ textures are baked from procedural materials. No scans, stock models, AI image o
 | knight, knight_pike, knight_fists | knight.py | 22 joints, 1K maps; one body, three weapons |
 | imp | imp.py | 26 joints, 1K maps |
 | archer, brute, wisp, priest | foes.py | 1K maps |
+| hound, slagcaster, crawler, warden, stalker, gloomeye, ashmaw, morrow, nhal | foes2.py | the realms' own foes and champions |
 | gorrath, vexis, malphor | bosses.py | 2K maps |
 | cinder_kit, cinder_props | cinder.py, realms.py | room pieces (2K atlas) and props (1K atlas) for the Cinder Halls |
 | ossuary_kit, ossuary_props | realms.py | the same for the Ossuary Wastes |
 | abyss_kit, abyss_props | realms.py | the same for the Abyssal Throne |
-| `*.anim.json` | clips.py (knight, imp), foeclips.py (everyone else) | hand-written key poses |
+| `*.anim.json` | clips.py (knight, imp), foeclips.py and foeclips2.py (everyone else) | hand-written key poses |
+| Sprites/face_*.png | patrons.py | portraits; `python patrons.py <out> <names> --w 384 --s 32` |
 | title_art.jpg, AppIcon | keyart.py | rendered from the models above |
 
 Random seeds are fixed inside each script, so a rebuild gives the same shapes.

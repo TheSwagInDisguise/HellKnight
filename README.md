@@ -9,13 +9,15 @@ The original 2D ink-engraving look is still included: switch **Graphics** under 
 ## Features
 
 - **Fast top-down combat.** Attack combos, a weapon special, a ranged cast, and a dash with invincibility frames that also cancels attacks. Hits use hit-stop, screen shake and haptics.
-- **3 weapons:** *Cinderblade* (sweeping slashes and a spin attack), *Hellpike* (long thrusts and a thrown spear that pierces), *Doomfists* (fast punches and a ground slam).
+- **3 weapons:** *Cinderblade* (sweeping slashes and a spin attack), *Hellpike* (long thrusts and a thrown spear that pierces), *Doomfists* (fast punches and a ground slam). Each has two more versions to wake with Soul Shards, and each version plays differently.
 - **5 infernal patrons offer boons.** Each patron applies its element to your Attack, Special, Cast or Dash, and also has its own passive blessings:
   - Ignar: Burn
   - Sereth: Chill
   - Kharos: Shock (chain lightning)
   - Mother Vey: Leech (healing)
   - Ombrae: Crits
+
+  Carry gifts from two patrons and they may offer a **joint boon**, one for each pair.
 
   Boons come in four rarities: Common, Rare, Epic and Legendary.
 - **Hand-designed arenas.** Room layouts include crosses, L-shaped halls, chasm bridges, block mazes and courtyards, and are randomly mirrored. Arenas are filled with:
@@ -35,7 +37,14 @@ The original 2D ink-engraving look is still included: switch **Graphics** under 
   - Cinder Halls
   - Ossuary Wastes
   - Abyssal Throne
-- **Enemies:** imps (lunge at you), bone archers (shoot), brutes (charge), wisps (explode) and hex priests (fire bullet rings). Elite versions appear in deeper levels.
+- **Enemies:** imps (lunge at you), bone archers (shoot), brutes (charge), wisps (explode) and hex priests (fire bullet rings), and two more that live only in each realm:
+  - Cinder Halls: cinder hounds and slagcasters, who lob burning pools
+  - Ossuary Wastes: crawlers that dig under you and shield-bearing wardens you must get behind
+  - Abyssal Throne: stalkers that step out of the dark and gloom eyes with a sweeping beam
+
+  A **champion** waits in the fifth chamber of every realm.
+- **A story that moves with you.** The patrons, the guardians and Oswin, the Keeper of Ash, say different things depending on how you last died, whom you follow and how often you have won.
+- **Chronicle.** Your last runs and your best times, in the Sanctum.
 - **Vows.** Before a run you can take optional curses in the Sanctum, such as foes dealing more damage, extra foes, tougher bosses or pricier shops. Each one adds Heat, and every point of Heat earns +15% Soul Shards. Your highest Heat escape is recorded.
 - **Meta-progression.** Soul Shards are kept when you die. Spend them at the *Altar of Embers* in the Sanctum hub on max health, damage, speed, extra dashes, revives and more.
 

@@ -192,8 +192,16 @@ final class SanctumScene: BaseScene {
         backgroundColor = UIColor(hex: 0x080504)
         Audio.shared.play(.sanctum)
         Audio.shared.ducked = false
+        // The Keeper has something to say once after each descent, and before the first.
+        let d = Meta.shared.data
+        if ShotMode.name == "talk" || (ShotMode.name == nil && RunStore.load() == nil && d.met["keeper.run"] != d.runs) {
+            Meta.shared.data.met["keeper.run"] = d.runs
+            speech = Story.next(.keeper)
+        }
         build()
     }
+
+    private var speech: [String]?
 
     override func didChangeSize(_ oldSize: CGSize) {
         super.didChangeSize(oldSize)
@@ -204,6 +212,13 @@ final class SanctumScene: BaseScene {
 
     func build() {
         removeAllChildren()
+        if let s = speech {
+            let t = TalkPanel(size: size, voice: .keeper, pages: s) { [weak self] in
+                self?.speech = nil
+                self?.build()
+            }
+            addChild(t)
+        }
         let meta = Meta.shared
         let W = size.width
         let H = size.height

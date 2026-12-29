@@ -132,14 +132,26 @@ extension GameScene {
                 break
             }
             let name = Boss.names[min(runData.depth, 2)]
-            hud.banner(name, "Guardian of the \(pal.name)", color: UIColor(hex: 0xff5030))
-            let m = SKNode()
-            world.addChild(m)
-            m.run(.sequence([.wait(forDuration: 1.8), .run { [weak self] in
+            let voice = Voice.guardian(runData.depth)
+            let words = ShotMode.name == nil || ShotMode.name == "speech" ? Story.next(voice, run: runData) : nil
+            let enter: () -> Void = { [weak self] in
                 guard let self = self else { return }
-                self.combatStarted = true
-                self.spawnEnemy(.boss, at: CGPoint(x: self.room.bounds.midX, y: self.room.bounds.midY + 150))
-            }]))
+                self.hud.banner(name, "Guardian of the \(pal.name)", color: UIColor(hex: 0xff5030))
+                let m = SKNode()
+                self.world.addChild(m)
+                m.run(.sequence([.wait(forDuration: 1.8), .run { [weak self] in
+                    guard let self = self else { return }
+                    self.combatStarted = true
+                    self.spawnEnemy(.boss, at: CGPoint(x: self.room.bounds.midX, y: self.room.bounds.midY + 150))
+                }]))
+            }
+            if let w = words {
+                let m = SKNode()
+                world.addChild(m)
+                m.run(.sequence([.wait(forDuration: 1.0), .run { [weak self] in self?.talk(voice, w, then: enter) }]))
+            } else {
+                enter()
+            }
         }
         let label: String
         switch type {

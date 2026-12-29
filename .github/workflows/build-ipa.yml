@@ -142,7 +142,7 @@ jobs:
           if [ "$V" = 2d ]; then
             SHOTS="title sanctum vows game slice boon game1 game2 boss rest altar"; WAIT=10
           else
-            SHOTS="title settings resume guide slice game foes foes2 champ0 champ1 champ2 pike fists boss game1 boss1 game2 boss2 rest altar shop"; WAIT=14
+            SHOTS="title settings resume guide sanctum chronicle talk speech boon forms slice game foes foes2 champ0 champ1 champ2 pike fists boss game1 boss1 game2 boss2 rest altar shop"; WAIT=14
           fi
           for s in $SHOTS; do
             for try in 1 2; do

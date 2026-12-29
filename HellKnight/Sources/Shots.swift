@@ -65,7 +65,8 @@ enum ShotMode {
             run.slots[.attack] = Boon(kind: .slot(.attack, .pyre), rarity: .rare)
             run.slots[.dash] = Boon(kind: .slot(.dash, .tempest), rarity: .common)
             run.passives[.bloodPact] = .common
-            if shot == "forms" { run.form = 2 }
+            if ["forms", "game2", "fists"].contains(shot) { run.form = 2 }
+            if shot == "pike" { run.form = 1 }
             switch shot {
             case "game1":
                 run.depth = 1

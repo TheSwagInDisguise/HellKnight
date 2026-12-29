@@ -102,8 +102,8 @@ final class TitleScene: BaseScene {
         let sub = makeLabel("A DESCENT THROUGH THE BURNING ABYSS", size: 12, color: Ink.boneDark, font: Font.bold, kern: 3)
         sub.position = CGPoint(x: 0, y: ty - fs * 0.5 - 22)
         sub.zPosition = 3
-        addChild(sub)
         let saved = RunStore.load()
+        if saved == nil { addChild(sub) }      // the Continue button stands here
         let tap = makeLabel(saved == nil ? "TOUCH TO BEGIN" : "OR TOUCH ANYWHERE FOR THE SANCTUM", size: saved == nil ? 14 : 10, color: Ink.bone, font: Font.bold, kern: saved == nil ? 4 : 2)
         tap.position = CGPoint(x: 0, y: saved == nil ? -H * 0.38 : -H / 2 + 20)
         tap.zPosition = 3

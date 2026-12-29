@@ -126,7 +126,7 @@ extension GameScene {
             spawnFeaturePickup(.altar, mark: "A")
             hud.banner("Cursed Altar", "Every gift has a price", color: Reward.altar.color)
         case .boss:
-            if shot != nil {
+            if shot != nil && shot != "speech" {
                 combatStarted = true
                 finishSpawn(.boss, at: CGPoint(x: room.bounds.midX, y: room.bounds.midY + 150))
                 break

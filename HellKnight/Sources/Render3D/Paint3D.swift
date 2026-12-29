@@ -19,6 +19,27 @@ enum Paint {
         }
     }
 
+    private static var lastGlow: (String, UIColor, TextureResource)?
+
+    /// A grey glow mask burned into one colour. A material's emissive colour is added to its map, not multiplied
+    /// into it, so tinting there would light the whole body.
+    static func glow(_ mask: String, _ c: UIColor) -> TextureResource? {
+        if let k = lastGlow, k.0 == mask, k.1 == c { return k.2 }
+        let t = SKTexture(imageNamed: mask)
+        let full = CGRect(x: 0, y: 0, width: 1024, height: 1024)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        f.opaque = true
+        let im = UIGraphicsImageRenderer(size: full.size, format: f).image { r in
+            UIImage(cgImage: t.cgImage()).draw(in: full)
+            c.setFill()
+            r.fill(full, blendMode: .multiply)
+        }
+        guard let g = im.cgImage, let made = try? TextureResource(image: g, withName: nil, options: .init(semantic: .color)) else { return nil }
+        lastGlow = (mask, c, made)
+        return made
+    }
+
     static func texture(_ t: SKTexture) -> TextureResource? {
         let k = ObjectIdentifier(t)
         if let r = textures[k] { return r.1 }

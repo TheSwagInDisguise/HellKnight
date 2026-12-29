@@ -278,7 +278,7 @@ final class Stage3D {
         }
         actorRoot.addChild(a.entity)
         a.isPlayer = true
-        if let g = glow { a.ignite(g) }
+        if let g = glow { a.ignite(g, mask: "glow_" + Stage3D.knight(p.weapon)) }
         actors[ObjectIdentifier(p)] = a
     }
 

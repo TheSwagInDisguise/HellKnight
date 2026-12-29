@@ -141,9 +141,18 @@ final class Actor3D {
     }
 
     /// Recolours the glowing parts (wisps burn in their realm's colour).
-    func ignite(_ c: UIColor) {
+    func ignite(_ c: UIColor, mask: String? = nil) {
+        var map: PhysicallyBasedMaterial.Texture?
+        if let m = mask {
+            guard let t = Paint.glow(m, c) else { return }
+            map = .init(t)
+        }
         base = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
+            if let t = map {
+                p.emissiveColor = .init(texture: t)
+                return p
+            }
             p.emissiveColor = .init(color: c, texture: p.emissiveColor.texture)
             p.emissiveIntensity = 1.5
             return p

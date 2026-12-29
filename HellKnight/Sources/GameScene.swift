@@ -43,6 +43,7 @@ final class GameScene: BaseScene {
     var camBaseScale: CGFloat = 1
     var zoomPunch: CGFloat = 0
     var shot: String?
+    private let robot = Robot.on ? Robot() : nil
     var breakables: [Breakable] = []
     var spikes: [SpikeTrap] = []
     var spikeClock: CGFloat = 0
@@ -160,6 +161,7 @@ final class GameScene: BaseScene {
             controls.setReady(.dash, p.dashCharges > 0)
             controls.castLabel.text = "\(p.castCharges)"
         }
+        robot?.update(self, dt)
         guard state == .playing, player != nil, room != nil else { return }
         if hitstop > 0 {
             hitstop -= dt

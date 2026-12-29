@@ -8,6 +8,7 @@ enum ShotMode {
     static let name: String? = UserDefaults.standard.string(forKey: "shot")
 
     static func initialScene(size: CGSize) -> SKScene? {
+        if Robot.on { return GameScene(size: size, runData: Robot.start()) }
         guard let shot = name else { return nil }
         switch shot {
         case "title", "settings":

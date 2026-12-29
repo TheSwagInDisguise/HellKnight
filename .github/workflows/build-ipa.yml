@@ -91,7 +91,7 @@ jobs:
   # The 2D and 3D views are photographed on separate machines so neither waits for the other.
   screenshots:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -175,7 +175,18 @@ jobs:
               xcrun simctl terminate "$UDID" com.hellknight.game || true
             done
           fi
-          xcrun simctl spawn "$UDID" log show --last 40m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK")' > shots/app.log || true
+          if [ "$V" = 2d ]; then
+            # A robot plays one whole run in the 3D view. It stops early once the run is over or the app is gone.
+            xcrun simctl launch "$UDID" com.hellknight.game -play 1 -renderer 3d -stats 1
+            for i in $(seq 1 44); do
+              sleep 30
+              xcrun simctl io "$UDID" screenshot "shots/play_$(printf %02d $i).png" 2> /dev/null
+              pgrep -x HellKnight > /dev/null || { echo "play: NOT RUNNING at $i"; break; }
+              xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "HellKnight" AND eventMessage CONTAINS "play FINISHED"' | grep -q "CHECK play FINISHED" && { echo "play: finished"; break; }
+            done
+            xcrun simctl terminate "$UDID" com.hellknight.game || true
+          fi
+          xcrun simctl spawn "$UDID" log show --last 50m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK")' > shots/app.log || true
           cat shots/app.log | cut -c1-240
           for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/; done
           for f in shots/*.png; do

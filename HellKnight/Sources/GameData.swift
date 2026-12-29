@@ -85,10 +85,53 @@ enum Passive: Int, CaseIterable, Codable {
     }
 }
 
+/// Boons two patrons grant together, once you carry something from both.
+enum Duo: Int, CaseIterable, Codable {
+    case steam, wildfire, boiling, blackFlame, hail, coldBlood, shatter, thunderHeart, nightStorm, redShadow
+
+    var pair: [Patron] {
+        switch self {
+        case .steam: return [.pyre, .rime]
+        case .wildfire: return [.pyre, .tempest]
+        case .boiling: return [.pyre, .sanguine]
+        case .blackFlame: return [.pyre, .umbral]
+        case .hail: return [.rime, .tempest]
+        case .coldBlood: return [.rime, .sanguine]
+        case .shatter: return [.rime, .umbral]
+        case .thunderHeart: return [.tempest, .sanguine]
+        case .nightStorm: return [.tempest, .umbral]
+        case .redShadow: return [.sanguine, .umbral]
+        }
+    }
+
+    var name: String {
+        ["Scalding Mist", "Wildfire", "Boiling Blood", "Black Flame", "Hailstorm",
+         "Cold Blood", "Shatter", "Thunder Heart", "Night Storm", "Red Shadow"][rawValue]
+    }
+
+    var desc: String {
+        switch self {
+        case .steam: return "Striking a foe that is both Burning and Chilled bursts it in steam for 25 damage to everything near."
+        case .wildfire: return "Your Shock lightning also sets every foe it touches Burning."
+        case .boiling: return "Burning foes take +30% damage from everything you do."
+        case .blackFlame: return "Burn can Critically hit: one tick in four deals triple damage."
+        case .hail: return "Each cast calls lightning down on every Chilled foe for 25 damage."
+        case .coldBlood: return "Slaying a Chilled foe restores 4 health."
+        case .shatter: return "Striking a Chilled foe below 20% health kills it outright. Guardians and champions resist."
+        case .thunderHeart: return "When you are hurt, lightning answers every foe nearby for 40 damage."
+        case .nightStorm: return "After a dash, your next strike within 2 seconds always Critically hits."
+        case .redShadow: return "Every Critical hit restores 3 health."
+        }
+    }
+
+    var color: UIColor { UIColor(hex: 0x7dffc8) }
+}
+
 struct Boon: Codable {
     enum Kind: Codable {
         case slot(Slot, Patron)
         case passive(Passive)
+        case duo(Duo)
     }
 
     let kind: Kind
@@ -106,6 +149,7 @@ struct Boon: Codable {
         switch kind {
         case .slot(_, let p): return p
         case .passive(let pa): return pa.patron
+        case .duo(let d): return d.pair[0]
         }
     }
 
@@ -113,6 +157,7 @@ struct Boon: Codable {
         switch kind {
         case .slot(let s, let p): return Boon.slotNames[p.rawValue][s.rawValue]
         case .passive(let pa): return pa.name
+        case .duo(let d): return d.name
         }
     }
 
@@ -120,6 +165,7 @@ struct Boon: Codable {
         switch kind {
         case .slot(let s, _): return s.name
         case .passive: return "Blessing"
+        case .duo(let d): return d.pair.map { $0.short }.joined(separator: " & ")
         }
     }
 
@@ -128,6 +174,8 @@ struct Boon: Codable {
         switch kind {
         case .passive(let pa):
             return pa.desc(m)
+        case .duo(let d):
+            return d.desc
         case .slot(let s, let p):
             let who = s == .dash ? "Your Dash ends in a burst (\(num(15 * m)) dmg) that" : "Your \(s.name)"
             switch p {
@@ -199,6 +247,29 @@ struct Swing {
 
 enum SpecialKind { case spin, hurl, slam }
 
+/// A version of a weapon. The first of each is free; the others are bought once with Soul Shards.
+struct WeaponForm {
+    let name: String
+    let blurb: String
+    let cost: Int
+    let combo: [Swing]
+    let special: SpecialKind
+    let specialDamage: CGFloat
+    let specialCooldown: CGFloat
+    /// Reach of a spin or slam.
+    var specialRange: CGFloat = 0
+    /// Pikes thrown at once.
+    var thrown = 1
+    /// Health restored by each attack that connects.
+    var leech: CGFloat = 0
+    /// A slam that draws foes in rather than hurling them away.
+    var pulls = false
+    /// A slam followed by a second, wider ring.
+    var echoes = false
+    /// Colour of the weapon's fire, for every form but the first.
+    var glow: UIColor?
+}
+
 enum WeaponKind: Int, CaseIterable, Codable {
     case blade, pike, fists
 
@@ -239,23 +310,54 @@ enum WeaponKind: Int, CaseIterable, Codable {
         }
     }
 
-    var special: SpecialKind {
-        switch self {
-        case .blade: return .spin
-        case .pike: return .hurl
-        case .fists: return .slam
-        }
-    }
+    static let forms: [[WeaponForm]] = [
+        [
+            WeaponForm(name: "Cinderblade", blurb: WeaponKind.blade.blurb, cost: 0, combo: WeaponKind.blade.combo,
+                       special: .spin, specialDamage: 38, specialCooldown: 1.1, specialRange: 140),
+            WeaponForm(name: "Gravecleaver", blurb: "Slow and dreadful. Every swing is wider and hits far harder, and the spinning strike reaches further.", cost: 80,
+                       combo: [Swing(damage: 32, range: 118, arc: 150, time: 0.42, lunge: 16, knock: 80),
+                               Swing(damage: 35, range: 118, arc: 150, time: 0.42, lunge: 16, knock: 80),
+                               Swing(damage: 68, range: 138, arc: 190, time: 0.66, lunge: 40, knock: 220)],
+                       special: .spin, specialDamage: 55, specialCooldown: 1.7, specialRange: 178, glow: UIColor(hex: 0x7dff5a)),
+            WeaponForm(name: "Thirstblade", blurb: "Quick, light cuts that drink. Each swing that connects restores 1 health.", cost: 160,
+                       combo: [Swing(damage: 14, range: 100, arc: 120, time: 0.22, lunge: 14, knock: 25),
+                               Swing(damage: 15, range: 100, arc: 120, time: 0.22, lunge: 14, knock: 25),
+                               Swing(damage: 29, range: 116, arc: 160, time: 0.36, lunge: 34, knock: 110)],
+                       special: .spin, specialDamage: 30, specialCooldown: 0.9, specialRange: 135, leech: 1, glow: UIColor(hex: 0xff1030)),
+        ],
+        [
+            WeaponForm(name: "Hellpike", blurb: WeaponKind.pike.blurb, cost: 0, combo: WeaponKind.pike.combo,
+                       special: .hurl, specialDamage: 45, specialCooldown: 1.0),
+            WeaponForm(name: "Trident of Kharn", blurb: "Lighter thrusts, but Hurl looses three pikes at once in a fan.", cost: 80,
+                       combo: [Swing(damage: 16, range: 160, arc: 30, time: 0.28, lunge: 10, knock: 30),
+                               Swing(damage: 16, range: 160, arc: 30, time: 0.28, lunge: 10, knock: 30),
+                               Swing(damage: 33, range: 195, arc: 40, time: 0.46, lunge: 80, knock: 120)],
+                       special: .hurl, specialDamage: 27, specialCooldown: 1.2, thrown: 3, glow: UIColor(hex: 0x50b8ff)),
+            WeaponForm(name: "Reaper's Glaive", blurb: "Trades the long thrust for great sweeping cuts. Special: a spinning reap around you.", cost: 160,
+                       combo: [Swing(damage: 20, range: 138, arc: 120, time: 0.34, lunge: 12, knock: 45),
+                               Swing(damage: 20, range: 138, arc: 120, time: 0.34, lunge: 12, knock: 45),
+                               Swing(damage: 40, range: 158, arc: 200, time: 0.54, lunge: 30, knock: 150)],
+                       special: .spin, specialDamage: 40, specialCooldown: 1.2, specialRange: 165, glow: UIColor(hex: 0x9a70ff)),
+        ],
+        [
+            WeaponForm(name: "Doomfists", blurb: WeaponKind.fists.blurb, cost: 0, combo: WeaponKind.fists.combo,
+                       special: .slam, specialDamage: 50, specialCooldown: 1.6, specialRange: 160),
+            WeaponForm(name: "Quakehands", blurb: "Heavier blows. The ground slam is answered by a second, wider shock.", cost: 80,
+                       combo: [Swing(damage: 16, range: 74, arc: 85, time: 0.21, lunge: 10, knock: 30),
+                               Swing(damage: 16, range: 74, arc: 85, time: 0.21, lunge: 10, knock: 30),
+                               Swing(damage: 40, range: 98, arc: 130, time: 0.42, lunge: 30, knock: 210)],
+                       special: .slam, specialDamage: 38, specialCooldown: 1.8, specialRange: 140, echoes: true, glow: UIColor(hex: 0xffb020)),
+            WeaponForm(name: "Voidgrasp", blurb: "Longer reach, and the slam drags every foe in to you instead of throwing them clear.", cost: 160,
+                       combo: [Swing(damage: 11, range: 94, arc: 85, time: 0.16, lunge: 8, knock: 5),
+                               Swing(damage: 11, range: 94, arc: 85, time: 0.16, lunge: 8, knock: 5),
+                               Swing(damage: 12, range: 94, arc: 85, time: 0.16, lunge: 8, knock: 5),
+                               Swing(damage: 28, range: 108, arc: 120, time: 0.36, lunge: 20, knock: 120)],
+                       special: .slam, specialDamage: 36, specialCooldown: 1.5, specialRange: 230, pulls: true, glow: UIColor(hex: 0xb040ff)),
+        ],
+    ]
 
-    var specialDamage: CGFloat {
-        let d: [CGFloat] = [38, 45, 50]
-        return d[rawValue]
-    }
-
-    var specialCooldown: CGFloat {
-        let d: [CGFloat] = [1.1, 1.0, 1.6]
-        return d[rawValue]
-    }
+    var forms: [WeaponForm] { WeaponKind.forms[rawValue] }
+    func form(_ i: Int) -> WeaponForm { forms[min(max(i, 0), forms.count - 1)] }
 }
 
 // MARK: - Meta progression (persists between runs)
@@ -356,6 +458,27 @@ enum Vow: String, CaseIterable {
     }
 }
 
+/// One finished descent, for the Chronicle.
+struct RunRecord: Codable {
+    var weapon = 0
+    var form = 0
+    var depth = 0
+    var room = 0
+    var won = false
+    var time: Double = 0
+    var heat = 0
+    var kills = 0
+
+    var title: String { (WeaponKind(rawValue: weapon) ?? .blade).form(form).name }
+
+    var fate: String {
+        if won { return "Escaped the Abyss" }
+        return "Fell in the \(Palette.of(depth).name), " + (room >= 6 ? "to its guardian" : "chamber \(room + 1)")
+    }
+
+    static func clock(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+}
+
 struct MetaData: Codable {
     var souls: Int = 0
     var ranks: [String: Int] = [:]
@@ -365,6 +488,15 @@ struct MetaData: Codable {
     var weapon: Int = 0
     var vows: [String: Int] = [:]
     var bestHeat: Int = 0
+    /// Weapon forms bought, as "weapon.form", and the one held for each weapon.
+    var forms: [String] = []
+    var held: [String: Int] = [:]
+    var history: [RunRecord] = []
+    /// Fastest escape with each weapon, in seconds.
+    var bestTimes: [String: Double] = [:]
+    /// How often each voice has been met, and what has already been said.
+    var met: [String: Int] = [:]
+    var said: [String] = []
 
     init() {}
 
@@ -379,6 +511,12 @@ struct MetaData: Codable {
         weapon = try c.decodeIfPresent(Int.self, forKey: .weapon) ?? 0
         vows = try c.decodeIfPresent([String: Int].self, forKey: .vows) ?? [:]
         bestHeat = try c.decodeIfPresent(Int.self, forKey: .bestHeat) ?? 0
+        forms = try c.decodeIfPresent([String].self, forKey: .forms) ?? []
+        held = try c.decodeIfPresent([String: Int].self, forKey: .held) ?? [:]
+        history = (try? c.decodeIfPresent([RunRecord].self, forKey: .history)) ?? []
+        bestTimes = try c.decodeIfPresent([String: Double].self, forKey: .bestTimes) ?? [:]
+        met = try c.decodeIfPresent([String: Int].self, forKey: .met) ?? [:]
+        said = try c.decodeIfPresent([String].self, forKey: .said) ?? []
     }
 }
 
@@ -411,6 +549,28 @@ final class Meta {
         save()
     }
 
+    func owns(_ w: WeaponKind, _ i: Int) -> Bool { i == 0 || data.forms.contains("\(w.rawValue).\(i)") }
+
+    func held(_ w: WeaponKind) -> Int {
+        let i = data.held["\(w.rawValue)"] ?? 0
+        return owns(w, i) ? i : 0
+    }
+
+    /// Takes up a form, paying for it first if it isn't yours yet.
+    @discardableResult
+    func take(_ w: WeaponKind, _ i: Int) -> Bool {
+        if !owns(w, i) {
+            let c = w.form(i).cost
+            guard data.souls >= c else { return false }
+            data.souls -= c
+            data.forms.append("\(w.rawValue).\(i)")
+        }
+        data.weapon = w.rawValue
+        data.held["\(w.rawValue)"] = i
+        save()
+        return true
+    }
+
     var heat: Int { Vow.allCases.reduce(0) { $0 + vowRank($1) * $1.heatPerRank } }
 
     /// Soul Shard multiplier from Heat.
@@ -437,10 +597,12 @@ enum RoomType { case combat, shop, boss, rest, altar }
 
 enum Relic: Int, CaseIterable, Codable {
     case phoenix, bloodstone, hourglass, ironSkull, crown, purse, die, lantern, moss
+    case feather, fang, wardstone, bell, gilded, coal, candle, spurs
 
     var name: String {
         ["Phoenix Feather", "Bloodstone", "Cracked Hourglass", "Iron Skull", "Shattered Crown",
-         "Miser's Purse", "Gambler's Die", "Wraith Lantern", "Grave Moss"][rawValue]
+         "Miser's Purse", "Gambler's Die", "Wraith Lantern", "Grave Moss",
+         "Crow Feather", "Twin Fang", "Wardstone", "Funeral Bell", "Gilded Edge", "Everburning Coal", "Last Candle", "Iron Spurs"][rawValue]
     }
 
     var desc: String {
@@ -454,11 +616,20 @@ enum Relic: Int, CaseIterable, Codable {
         case .die: return "Patrons offer you 4 boons to choose from instead of 3."
         case .lantern: return "+1 cast charge, and your casts pierce through a foe."
         case .moss: return "Restore 12% of your max health when entering a chamber."
+        case .feather: return "+1 dash charge."
+        case .fang: return "The last strike of your combo deals +40% damage."
+        case .wardstone: return "The first blow you take in every chamber is turned aside."
+        case .bell: return "Deal +20% damage to guardians and champions."
+        case .gilded: return "Deal +1% damage for every 10 gold you carry, up to +30%."
+        case .coal: return "Your casts burst on impact for 20 damage around them."
+        case .candle: return "Below 35% health, deal +25% damage and take 25% less."
+        case .spurs: return "Dashing through foes deals 18 damage to each of them."
         }
     }
 
     var color: UIColor {
-        let c: [UInt32] = [0xff7a2a, 0xe0203a, 0x7ad8ff, 0xd8d0c0, 0xffc040, 0xf0c040, 0xc070ff, 0x80ffd0, 0x8adf6a]
+        let c: [UInt32] = [0xff7a2a, 0xe0203a, 0x7ad8ff, 0xd8d0c0, 0xffc040, 0xf0c040, 0xc070ff, 0x80ffd0, 0x8adf6a,
+                           0x8a90b0, 0xf0f0ff, 0x60c0a0, 0xa0a0c0, 0xffd860, 0xff5a20, 0xffe8a0, 0xb8b0a8]
         return UIColor(hex: c[rawValue])
     }
 }
@@ -468,6 +639,8 @@ final class RunState: Codable {
     static let finalDepth = 2
 
     let weapon: WeaponKind
+    /// Which version of the weapon this run carries.
+    var form = 0
     var depth = 0
     var room = 0
     var maxHp: CGFloat
@@ -490,6 +663,7 @@ final class RunState: Codable {
     var time: Double = 0
     var anvilTaken: Set<String> = []
     var relics: [Relic] = []
+    var duos: [Duo] = []
     var phoenixUsed = false
     var damageTakenMult: CGFloat = 1
     var enemyHpMult: CGFloat = 1
@@ -507,6 +681,7 @@ final class RunState: Codable {
     init(weapon: WeaponKind) {
         let meta = Meta.shared
         self.weapon = weapon
+        form = meta.held(weapon)
         maxHp = 80 + 10 * CGFloat(meta.rank(.vigor))
         hp = maxHp
         damageMult = 1 + 0.05 * CGFloat(meta.rank(.might))
@@ -552,9 +727,13 @@ final class RunState: Codable {
         souls = Int((CGFloat(souls) * Meta.heatMult(heat)).rounded())
         meta.data.souls += souls
         meta.data.runs += 1
+        meta.data.history.insert(RunRecord(weapon: weapon.rawValue, form: form, depth: depth, room: room, won: won, time: time, heat: heat, kills: kills), at: 0)
+        meta.data.history = Array(meta.data.history.prefix(30))
         if won {
             meta.data.wins += 1
             meta.data.bestHeat = max(meta.data.bestHeat, heat)
+            let k = "\(weapon.rawValue)"
+            meta.data.bestTimes[k] = min(meta.data.bestTimes[k] ?? .greatestFiniteMagnitude, time)
         }
         meta.data.bestDepth = max(meta.data.bestDepth, depth + 1)
         meta.save()
@@ -571,6 +750,8 @@ final class RunState: Codable {
             hp += 30
         case .lantern:
             maxCast += 1
+        case .feather:
+            maxDash += 1
         default:
             break
         }
@@ -580,6 +761,31 @@ final class RunState: Codable {
 
     func pm(_ p: Passive) -> CGFloat { passives[p]?.mult ?? 0 }
     func has(_ p: Passive) -> Bool { passives[p] != nil }
+    func has(_ d: Duo) -> Bool { duos.contains(d) }
+    var arms: WeaponForm { weapon.form(form) }
+
+    /// Whether any boon of this patron is carried.
+    func follows(_ p: Patron) -> Bool {
+        slots.values.contains { $0.patron == p } || passives.keys.contains { $0.patron == p }
+    }
+
+    /// Joint boons that could be offered by this patron now: both must already have given something.
+    func duosOpen(with p: Patron) -> [Duo] {
+        guard follows(p) else { return [] }
+        return Duo.allCases.filter { d in
+            guard !duos.contains(d), d.pair.contains(p), let other = d.pair.first(where: { $0 != p }) else { return false }
+            return follows(other)
+        }
+    }
+
+    /// Damage from relics that depend on how things stand.
+    var relicMult: CGFloat {
+        var m: CGFloat = 1
+        if hasRelic(.crown) && hp >= maxHp * 0.8 { m *= 1.25 }
+        if hasRelic(.gilded) { m *= 1 + min(0.3, CGFloat(gold) / 1000) }
+        if hasRelic(.candle) && hp <= maxHp * 0.35 { m *= 1.25 }
+        return m
+    }
 }
 
 // MARK: - Hellforge anvil upgrades

@@ -29,6 +29,7 @@ class Enemy: SKNode {
     var chillTime: CGFloat = 0
     var chillAmount: CGFloat = 0
     var stun: CGFloat = 0
+    var steamCD: CGFloat = 0
     var timer: CGFloat = 0
     var showsBar = true
     var deathColor = UIColor(hex: 0xff5030)
@@ -171,6 +172,7 @@ class Enemy: SKNode {
             }
         }
         if chillTime > 0 { chillTime -= dt }
+        steamCD -= dt
         if burnTime > 0 {
             statusGlow.color = UIColor(hex: 0xff6a1a)
             statusGlow.alpha = 0.6

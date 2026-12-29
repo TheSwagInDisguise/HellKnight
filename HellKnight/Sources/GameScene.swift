@@ -15,6 +15,11 @@ final class GameScene: BaseScene {
     var room: Room!
     var enemies: [Enemy] = []
     var pools: [FirePool] = []
+    /// Seconds left in which the next strike must crit (Night Storm).
+    var sureCrit: CGFloat = 0
+    /// Foes already struck by this dash (Iron Spurs).
+    var spurred = Set<ObjectIdentifier>()
+    var wardSpent = false
     var projectiles: [Projectile] = []
     var pickups: [Pickup] = []
     var doors: [Door] = []

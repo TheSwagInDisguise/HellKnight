@@ -567,6 +567,7 @@ final class HUD: SKNode {
         var sig = ""
         for s in Slot.allCases { if let b = run.slots[s] { sig += "\(s.rawValue)\(b.patron.rawValue)\(b.rarity.rawValue)," } }
         for p in Passive.allCases { if let r = run.passives[p] { sig += "p\(p.rawValue)\(r.rawValue)," } }
+        for d in run.duos { sig += "d\(d.rawValue)," }
         for rel in run.relics { sig += "r\(rel.rawValue)," }
         if sig != boonSig {
             boonSig = sig
@@ -588,6 +589,15 @@ final class HUD: SKNode {
                 ic.alpha = 0.85
                 boonRow.addChild(ic)
                 x += 22
+            }
+            for d in run.duos {
+                for (k, p) in d.pair.enumerated() {
+                    let ic = SKSpriteNode(texture: Tex.icon(.boon(p)), size: CGSize(width: 18, height: 18))
+                    ic.position = CGPoint(x: x + CGFloat(k) * 11, y: k == 0 ? 3 : -3)
+                    ic.zPosition = CGFloat(k) * 0.1
+                    boonRow.addChild(ic)
+                }
+                x += 34
             }
             for rel in run.relics {
                 let ic = SKSpriteNode(texture: Tex.icon(.relic), size: CGSize(width: 22, height: 22))

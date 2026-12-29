@@ -185,6 +185,7 @@ final class TitleScene: BaseScene {
 final class SanctumScene: BaseScene {
     var showVows = ShotMode.name == "vows"
     private var sureNew = false
+    private var showChronicle = ShotMode.name == "chronicle"
 
     override func didMove(to view: SKView) {
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -233,11 +234,17 @@ final class SanctumScene: BaseScene {
             buildVows(W: W, H: H, T: T, B: B)
             return
         }
-        let stats = makeLabel("Descents \(meta.data.runs)  ·  Escapes \(meta.data.wins)  ·  Best Heat \(meta.data.bestHeat)",
-                              size: 12, color: Ink.boneDark, font: Font.medium, align: .left)
-        stats.position = CGPoint(x: L, y: T - 6)
-        stats.zPosition = 10
-        addChild(stats)
+        if showChronicle {
+            buildChronicle(T: T, B: B)
+            return
+        }
+        let book = Button("Chronicle · \(meta.data.runs)", size: CGSize(width: 150, height: 28), fontSize: 11) { [weak self] in
+            self?.showChronicle = true
+            self?.build()
+        }
+        book.position = CGPoint(x: L + 75, y: T - 6)
+        book.zPosition = 10
+        addChild(book)
 
         let colW = (R - L - 24) / 2
         let leftX = L + colW / 2
@@ -257,32 +264,58 @@ final class SanctumScene: BaseScene {
         h1.zPosition = 10
         addChild(h1)
         let selected = WeaponKind(rawValue: meta.data.weapon) ?? .blade
-        let bh: CGFloat = min(36, (panelH - 150) / 4)
+        let bh: CGFloat = min(34, (panelH - 46 - 98 - 52) / 4 - 5)
+        let third = (colW - 30 - 12) / 3
         for (i, w) in WeaponKind.allCases.enumerated() {
             let sel = w == selected
-            let b = Button(w.name, size: CGSize(width: colW - 30, height: bh), accent: sel ? Ink.blood : nil,
-                           fontSize: 15) { [weak self] in
+            let b = Button("", size: CGSize(width: third, height: bh), accent: sel ? Ink.blood : nil, fontSize: 15) { [weak self] in
                 meta.data.weapon = w.rawValue
                 meta.save()
                 self?.build()
             }
-            if !sel {
-                b.label.fontColor = Ink.boneDark
-                setKerned(b.label, w.name.uppercased(), kern: 1.2)
-            }
-            if sel {
-                let ic = SKSpriteNode(texture: Tex.weapon(w))
-                ic.size = w == .fists ? CGSize(width: 20, height: 20) : CGSize(width: 40, height: 9)
-                ic.position = CGPoint(x: -(colW - 30) / 2 + 30, y: 0)
-                ic.zPosition = 2
-                b.addChild(ic)
-            }
-            b.position = CGPoint(x: leftX, y: panelTop - 46 - CGFloat(i) * (bh + 6))
+            let ic = SKSpriteNode(texture: Tex.weapon(w))
+            ic.size = w == .fists ? CGSize(width: 22, height: 22) : CGSize(width: 54, height: 12)
+            ic.alpha = sel ? 1 : 0.5
+            ic.zPosition = 2
+            b.addChild(ic)
+            b.position = CGPoint(x: leftX + (CGFloat(i) - 1) * (third + 6), y: panelTop - 46)
             b.zPosition = 10
             addChild(b)
         }
-        let blurbTop = panelTop - 46 - 3 * (bh + 6) + bh / 2 - 6
-        let blurb = makeLabel(selected.blurb, size: 12, color: Ink.bone.withAlphaComponent(0.85), font: Font.medium)
+        // Three versions of the chosen weapon; the later two are bought once with Soul Shards.
+        let current = meta.held(selected)
+        for (i, f) in selected.forms.enumerated() {
+            let mine = meta.owns(selected, i)
+            let sel = i == current
+            let b = Button(f.name, size: CGSize(width: colW - 30, height: bh), accent: sel ? Ink.blood : nil, fontSize: 13) { [weak self] in
+                if meta.take(selected, i) {
+                    sfx(mine ? .ui : .boon)
+                    self?.build()
+                }
+            }
+            b.enabled = mine || meta.data.souls >= f.cost
+            b.label.position.x = -(colW - 30) / 2 + 16
+            b.label.horizontalAlignmentMode = .left
+            if !sel {
+                b.label.fontColor = Ink.boneDark
+                setKerned(b.label, f.name.uppercased(), kern: 1.2)
+            }
+            let note = makeLabel(sel ? "IN HAND" : (mine ? "TAKE UP" : "\(f.cost)"), size: mine ? 9 : 13, color: mine ? Ink.boneDark : UIColor(hex: 0xc2aaff), font: Font.heavy, align: .right)
+            note.position = CGPoint(x: (colW - 30) / 2 - (mine ? 14 : 34), y: 0)
+            note.zPosition = 2
+            b.addChild(note)
+            if !mine {
+                let soul = SKSpriteNode(texture: Tex.icon(.souls), size: CGSize(width: 16, height: 16))
+                soul.position = CGPoint(x: (colW - 30) / 2 - 20, y: 0)
+                soul.zPosition = 2
+                b.addChild(soul)
+            }
+            b.position = CGPoint(x: leftX, y: panelTop - 46 - CGFloat(i + 1) * (bh + 5))
+            b.zPosition = 10
+            addChild(b)
+        }
+        let blurbTop = panelTop - 46 - 3 * (bh + 5) - bh / 2 - 8
+        let blurb = makeLabel(selected.form(current).blurb, size: 12, color: Ink.bone.withAlphaComponent(0.85), font: Font.medium)
         blurb.numberOfLines = 0
         blurb.preferredMaxLayoutWidth = colW - 30
         blurb.verticalAlignmentMode = .top
@@ -377,6 +410,57 @@ final class SanctumScene: BaseScene {
             b.zPosition = 10
             addChild(b)
         }
+    }
+
+    /// Every descent remembered: the last few runs, and the fastest escape with each weapon.
+    func buildChronicle(T: CGFloat, B: CGFloat) {
+        let data = Meta.shared.data
+        let pw = min(680, size.width - 60)
+        let ph = T - B - 30
+        let cy = B + ph / 2
+        let inner = pw - 44
+        let panel = SKSpriteNode(texture: Tex.panel(pw, ph, fillAlpha: 0.85), size: CGSize(width: pw + 8, height: ph + 8))
+        panel.position = CGPoint(x: 0, y: cy)
+        panel.zPosition = 5
+        addChild(panel)
+        func put(_ text: String, _ x: CGFloat, _ y: CGFloat, _ fs: CGFloat, _ c: UIColor, _ font: String, _ al: SKLabelHorizontalAlignmentMode = .left) {
+            let l = makeLabel(text, size: fs, color: c, font: font, align: al)
+            l.position = CGPoint(x: x, y: y)
+            l.zPosition = 10
+            addChild(l)
+        }
+        var y = cy + ph / 2 - 24
+        put("Descents \(data.runs)   ·   Escapes \(data.wins)   ·   Best Heat \(data.bestHeat)", 0, y, 14, Ink.bone, Font.heavy, .center)
+        y -= 26
+        for (i, w) in WeaponKind.allCases.enumerated() {
+            let x = (CGFloat(i) - 1) * inner / 3
+            put(w.name, x, y, 11, Ink.boneDark, Font.bold, .center)
+            let best = data.bestTimes["\(w.rawValue)"]
+            put(best.map { RunRecord.clock($0) } ?? "—", x, y - 17, 16, best == nil ? Ink.boneDark : Ink.gold, Font.heavy, .center)
+        }
+        y -= 40
+        let foot = B + 54
+        let rowH: CGFloat = 25
+        let rows = max(1, Int((y - foot) / rowH))
+        if data.history.isEmpty { put("No descents yet. The page is waiting.", 0, y - 24, 13, Ink.boneDark, Font.medium, .center) }
+        for (i, r) in data.history.prefix(rows).enumerated() {
+            let ry = y - rowH * (CGFloat(i) + 0.5)
+            let sep = SKSpriteNode(color: UIColor(white: 1, alpha: 0.07), size: CGSize(width: inner, height: 1))
+            sep.position = CGPoint(x: 0, y: ry + rowH / 2)
+            sep.zPosition = 9
+            addChild(sep)
+            put(r.title, -inner / 2, ry, 13, r.won ? Ink.gold : Ink.bone, Font.bold)
+            put(r.fate, -inner / 2 + inner * 0.27, ry, 12, r.won ? Ink.gold : Ink.boneDark, Font.medium)
+            put((r.heat > 0 ? "Heat \(r.heat)   " : "") + "\(r.kills) slain", inner / 2 - 62, ry, 12, Ink.boneDark, Font.medium, .right)
+            put(RunRecord.clock(r.time), inner / 2, ry, 13, Ink.bone, Font.heavy, .right)
+        }
+        let done = Button("Done", size: CGSize(width: 180, height: 38), accent: Ink.blood, fontSize: 15) { [weak self] in
+            self?.showChronicle = false
+            self?.build()
+        }
+        done.position = CGPoint(x: 0, y: B + 26)
+        done.zPosition = 10
+        addChild(done)
     }
 
     func buildVows(W: CGFloat, H: CGFloat, T: CGFloat, B: CGFloat) {

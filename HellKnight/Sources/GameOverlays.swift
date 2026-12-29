@@ -54,8 +54,12 @@ extension GameScene {
             kinds.append(.passive(pa))
         }
         kinds.shuffle()
+        let count = runData.hasRelic(.die) ? 4 : 3
+        kinds = Array(kinds.prefix(count))
+        // Two patrons' joint boon takes the last place.
+        if let d = runData.duosOpen(with: pat).randomElement(), shot != nil || chance(0.4 + runData.luck) { kinds[kinds.count - 1] = .duo(d) }
         var cards: [ChoiceCard] = []
-        for k in kinds.prefix(runData.hasRelic(.die) ? 4 : 3) {
+        for k in kinds {
             var boon = Boon(kind: k, rarity: Rarity.roll(luck: runData.luck))
             var sub = boon.slotName
             switch k {
@@ -73,10 +77,18 @@ extension GameScene {
                     boon.rarity = Rarity(rawValue: min(3, max(boon.rarity.rawValue, cur.rawValue + 1))) ?? .legendary
                     sub += " · Upgrade"
                 }
+            case .duo:
+                break
             }
             let b = boon
-            cards.append(ChoiceCard(tag: b.rarity.name.uppercased(), title: b.title, sub: sub, desc: b.desc,
-                                    color: b.rarity.color, accent: pat.color, icon: .boon(pat)) { [weak self] in
+            var tag = b.rarity.name.uppercased(), tint = b.rarity.color, shade = pat.color
+            if case .duo(let d) = k {
+                tag = "UNITED"
+                tint = d.color
+                shade = d.color
+            }
+            cards.append(ChoiceCard(tag: tag, title: b.title, sub: sub, desc: b.desc,
+                                    color: tint, accent: shade, icon: .boon(pat)) { [weak self] in
                 self?.applyBoon(b)
                 completion()
             })
@@ -86,6 +98,8 @@ extension GameScene {
 
     func applyBoon(_ b: Boon) {
         switch b.kind {
+        case .duo(let d):
+            runData.duos.append(d)
         case .slot(let s, _):
             runData.slots[s] = b
         case .passive(let pa):
@@ -117,7 +131,7 @@ extension GameScene {
                 completion()
             })
         }
-        showChoices(title: "Hellforge Anvil", subtitle: "Temper your \(runData.weapon.name)", accent: UIColor(hex: 0xffa040), cards: cards)
+        showChoices(title: "Hellforge Anvil", subtitle: "Temper your \(runData.arms.name)", accent: UIColor(hex: 0xffa040), cards: cards)
     }
 
     func showRelicChoice(completion: @escaping () -> Void) {
@@ -305,7 +319,7 @@ extension GameScene {
         o.addChild(panel)
 
         var lines: [String] = []
-        lines.append("\(runData.weapon.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.souls)  ·  Revives \(runData.revives)")
+        lines.append("\(runData.arms.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.souls)  ·  Revives \(runData.revives)")
         lines.append("")
         for s in Slot.allCases {
             if let b = runData.slots[s] { lines.append("\(s.name): \(b.title) (\(b.rarity.name), \(b.patron.short))") }
@@ -313,6 +327,7 @@ extension GameScene {
         for pa in Passive.allCases {
             if let r = runData.passives[pa] { lines.append("\(pa.name) (\(r.name), \(pa.patron.short))") }
         }
+        for du in runData.duos { lines.append("\(du.name) (\(du.pair.map { $0.short }.joined(separator: " & ")))") }
         for rel in runData.relics { lines.append("Relic: \(rel.name)") }
         if runData.slots.isEmpty && runData.passives.isEmpty && runData.relics.isEmpty { lines.append("No boons yet. Clear chambers to earn them.") }
         let list = makeLabel(lines.joined(separator: "\n"), size: 14, color: Ink.bone, font: Font.medium)
@@ -443,7 +458,7 @@ extension GameScene {
         s.position = CGPoint(x: 0, y: ph / 2 - 102)
         s.zPosition = 2
         o.addChild(s)
-        let stats = makeLabel("Foes slain \(runData.kills)   ·   Soul Shards earned \(runData.souls)   ·   Total \(Meta.shared.data.souls)",
+        let stats = makeLabel("Time \(RunRecord.clock(runData.time))   ·   Foes slain \(runData.kills)   ·   Soul Shards earned \(runData.souls)   ·   Total \(Meta.shared.data.souls)",
                               size: 14, color: UIColor(hex: 0xb79cff), font: Font.bold)
         stats.position = CGPoint(x: 0, y: ph / 2 - 136)
         stats.zPosition = 2

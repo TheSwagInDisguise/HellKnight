@@ -271,13 +271,14 @@ final class Stage3D {
 
     // MARK: Actors
 
-    func addPlayer(_ p: Player) {
+    func addPlayer(_ p: Player, glow: UIColor?) {
         guard let a = Actor3D(Stage3D.knight(p.weapon), yaw: p.facing) else {
             board(p.body, at: { [weak p] in p?.position ?? .zero }, alive: { [weak p] in p?.parent != nil })
             return
         }
         actorRoot.addChild(a.entity)
         a.isPlayer = true
+        if let g = glow { a.ignite(g) }
         actors[ObjectIdentifier(p)] = a
     }
 

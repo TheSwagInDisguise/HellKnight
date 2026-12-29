@@ -9,6 +9,7 @@ extension GameScene {
         guard let p = player else { return }
         p.invuln = max(0, p.invuln - dt)
         p.specialCD = max(0, p.specialCD - dt)
+        sureCrit = max(0, sureCrit - dt)
         p.attackTimer = max(0, p.attackTimer - dt)
         p.comboReset -= dt
         if p.comboReset <= 0 { p.comboIndex = 0 }
@@ -34,6 +35,12 @@ extension GameScene {
         if p.dashTime > 0 {
             p.dashTime -= dt
             p.position = room.resolve(p.position + p.dashDir * (1100 * dt), p.radius)
+            if runData.hasRelic(.spurs) {
+                for e in enemies where e.canHit && !spurred.contains(ObjectIdentifier(e)) && e.position.distance(to: p.position) < e.radius + p.radius + 8 {
+                    spurred.insert(ObjectIdentifier(e))
+                    dealDamage(e, 18 * runData.damageMult, color: Relic.spurs.color)
+                }
+            }
             p.afterimageTimer -= dt
             if p.afterimageTimer <= 0 {
                 p.afterimageTimer = 0.025
@@ -100,14 +107,15 @@ extension GameScene {
 
     func slotColor(_ s: Slot) -> UIColor {
         if let b = runData.slots[s] { return b.patron.color }
-        return UIColor(hex: 0xffd0a0)
+        return runData.arms.glow ?? UIColor(hex: 0xffd0a0)
     }
 
     // MARK: - Actions
 
     func doAttack() {
         guard let p = player else { return }
-        let combo = runData.weapon.combo
+        let arms = runData.arms
+        let combo = arms.combo
         let i = p.comboIndex % combo.count
         let sw = combo[i]
         let finisher = i == combo.count - 1
@@ -126,8 +134,9 @@ extension GameScene {
         sfx(runData.weapon.sound, finisher ? 1 : 0.7)
         guide?.did(.attack)
         let hits = arcHit(origin: p.position, angle: a, range: range, arc: sw.arc * .pi / 180,
-                          damage: sw.damage, knock: sw.knock, slot: .attack)
+                          damage: sw.damage * (finisher && runData.hasRelic(.fang) ? 1.4 : 1), knock: sw.knock, slot: .attack)
         if hits > 0 {
+            if arms.leech > 0 { healPlayer(arms.leech, quiet: true) }
             hitstop = finisher ? 0.07 : 0.03
             addShake(finisher ? 6 : 2.5)
             if finisher { punch(0.035) }
@@ -138,7 +147,7 @@ extension GameScene {
 
     func doSpecial() {
         guard let p = player else { return }
-        let w = runData.weapon
+        let w = runData.arms
         p.specialCD = w.specialCooldown * (runData.hasRelic(.hourglass) ? 0.7 : 1)
         p.attackTimer = 0.32 / runData.attackSpeed
         let col = slotColor(.special)
@@ -146,7 +155,7 @@ extension GameScene {
         guide?.did(.special)
         switch w.special {
         case .spin:
-            let range = 140 * runData.rangeMult
+            let range = w.specialRange * runData.rangeMult
             p.spin()
             let s = SKSpriteNode(texture: Tex.slash(arcDeg: 340), size: CGSize(width: range * 2.3, height: range * 2.3))
             s.zRotation = rnd(0, 2 * .pi)
@@ -170,17 +179,20 @@ extension GameScene {
             p.setFacing(a)
             p.playSwing(angle: a, arcDeg: 0)
             p.clip3D = "hurl"
-            let pr = spawnProjectile(at: p.position + CGPoint(angle: a, length: 20), vel: CGPoint(angle: a, length: 980),
-                                     damage: w.specialDamage, hostile: false, texture: Tex.pike(),
-                                     size: CGSize(width: 90, height: 14), radius: 16, life: 0.6, pierce: 99, slot: .special, knock: 90)
-            let g = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: 70, height: 40))
-            g.color = col
-            g.colorBlendFactor = 1
-            g.blendMode = .add
-            g.zPosition = -1
-            pr.art.addChild(g)
+            for i in 0..<w.thrown {
+                let b = a + (CGFloat(i) - CGFloat(w.thrown - 1) / 2) * 0.24
+                let pr = spawnProjectile(at: p.position + CGPoint(angle: b, length: 20), vel: CGPoint(angle: b, length: 980),
+                                         damage: w.specialDamage, hostile: false, texture: Tex.pike(),
+                                         size: CGSize(width: 90, height: 14), radius: 16, life: 0.6, pierce: 99, slot: .special, knock: 90)
+                let g = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: 70, height: 40))
+                g.color = col
+                g.colorBlendFactor = 1
+                g.blendMode = .add
+                g.zPosition = -1
+                pr.art.addChild(g)
+            }
         case .slam:
-            let range = 160 * runData.rangeMult
+            let range = w.specialRange * runData.rangeMult
             p.playSwing(angle: p.facing, arcDeg: 0)
             shockwave(at: p.position, radius: range, color: col)
             burst(at: p.position, color: col, count: 22, speed: 380)
@@ -188,8 +200,27 @@ extension GameScene {
             punch(0.05)
             flashLight(at: p.position, radius: 380, color: col, alpha: 0.8, duration: 0.35)
             Haptics.heavy()
-            let hits = arcHit(origin: p.position, angle: 0, range: range, arc: .pi * 2, damage: w.specialDamage, knock: 230, slot: .special)
+            let hits = arcHit(origin: p.position, angle: 0, range: range, arc: .pi * 2, damage: w.specialDamage, knock: w.pulls ? 0 : 230, slot: .special)
             if hits > 0 { hitstop = 0.08 }
+            if w.pulls {
+                for e in enemies where e.canHit && !e.isLarge && e.position.distance(to: p.position) < range + e.radius {
+                    let gap = max(0, e.position.distance(to: p.position) - p.radius - e.radius - 14)
+                    // Knock-back fades at a rate of 9 a second, so this carries each foe just to arm's length.
+                    e.knockVel = (p.position - e.position).normalized * (gap * 9)
+                }
+            }
+            if w.echoes {
+                let at = p.position, wide = range * 1.7, dmg = w.specialDamage * 0.7
+                let m = SKNode()
+                world.addChild(m)
+                m.run(.sequence([.wait(forDuration: 0.28), .run { [weak self] in
+                    guard let self = self, self.state == .playing else { return }
+                    self.shockwave(at: at, radius: wide, color: col)
+                    self.addShake(6)
+                    sfx(.slam, 0.6)
+                    _ = self.arcHit(origin: at, angle: 0, range: wide, arc: .pi * 2, damage: dmg, knock: 120, slot: .special)
+                }, .removeFromParent()]))
+            }
         }
     }
 
@@ -207,6 +238,12 @@ extension GameScene {
                         radius: 14, color: col, life: 1.1, pierce: runData.hasRelic(.lantern) ? 1 : 0, slot: .cast, knock: 80)
         sfx(.cast)
         guide?.did(.cast)
+        if runData.has(.hail) {
+            for e in enemies where e.canHit && e.chillTime > 0 {
+                lightningBolt(from: e.position, to: e.position, fromHeight: 260, toHeight: 10)
+                dealDamage(e, 25 * runData.damageMult, color: Duo.hail.color)
+            }
+        }
     }
 
     func startDash() {
@@ -220,6 +257,8 @@ extension GameScene {
         p.attackTimer = 0
         p.lungeTime = 0
         p.invuln = max(p.invuln, 0.22)
+        spurred = []
+        if runData.has(.nightStorm) { sureCrit = 2 }
         p.setFacing(dir.angle)
         sfx(.dash, 0.8)
         guide?.did(.dash)
@@ -306,8 +345,33 @@ extension GameScene {
                 if chance(0.12 * m) { crit = true }
             }
         }
-        if crit { dmg *= 3 + runData.pm(.assassin) }
-        if runData.hasRelic(.crown) && runData.hp >= runData.maxHp * 0.8 { dmg *= 1.25 }
+        if sureCrit > 0 && (slot == .attack || slot == .special) {
+            sureCrit = 0
+            crit = true
+        }
+        if crit {
+            dmg *= 3 + runData.pm(.assassin)
+            if runData.has(.redShadow) { healPlayer(3, quiet: true) }
+        }
+        dmg *= runData.relicMult
+        if e.isLarge && runData.hasRelic(.bell) { dmg *= 1.2 }
+        if e.burnTime > 0 && runData.has(.boiling) { dmg *= 1.3 }
+        if e.burnTime > 0 && e.chillTime > 0 && e.steamCD <= 0 && runData.has(.steam) {
+            e.steamCD = 0.8
+            explosion(at: e.position, radius: 95, damage: 25, hostile: false, color: Duo.steam.color)
+            guard e.alive else { return }
+        }
+        if e.chillTime > 0 && !e.isLarge && e.hp < e.maxHp * 0.2 && runData.has(.shatter) {
+            dmg = max(dmg, e.hp + 1)
+            burst(at: e.position, color: Patron.rime.color, count: 18, speed: 260)
+        }
+        if slot == .cast && runData.hasRelic(.coal) {
+            let at = e.position
+            for o in enemies where o.canHit && o !== e && o.position.distance(to: at) < 90 + o.radius {
+                dealDamage(o, 20 * runData.damageMult, color: Relic.coal.color)
+            }
+            shockwave(at: at, radius: 90, color: Relic.coal.color)
+        }
         e.knockVel = e.knockVel + dir * (knock * 6 * e.knockResist)
         dealDamage(e, dmg, crit: crit, color: crit ? Patron.umbral.color : .white)
     }
@@ -328,8 +392,11 @@ extension GameScene {
 
     func applyDot(_ e: Enemy, _ amount: CGFloat) {
         guard e.alive else { return }
-        e.takeDamage(amount)
-        damageNumber(amount, at: e.position, height: e.bodyHeight * 0.8, color: Patron.pyre.color, crit: false)
+        let dark = runData.has(.blackFlame) && chance(0.25)
+        let dealt = dark ? amount * 3 : amount
+        e.takeDamage(dealt)
+        damageNumber(dealt, at: e.position, height: e.bodyHeight * 0.8, color: dark ? Patron.umbral.color : Patron.pyre.color, crit: dark)
+        if dark && runData.has(.redShadow) { healPlayer(3, quiet: true) }
         if e.hp <= 0 { killEnemy(e) }
     }
 
@@ -358,6 +425,7 @@ extension GameScene {
             }
             if runData.has(.bloodPact) { healPlayer(2 * runData.pm(.bloodPact), quiet: true) }
             if runData.hasRelic(.bloodstone) { healPlayer(2, quiet: true) }
+            if runData.has(.coldBlood) && e.chillTime > 0 { healPlayer(4, quiet: true) }
             if runData.has(.immolation) && e.burnTime > 0 {
                 explosion(at: e.position, radius: 90, damage: 20 * runData.pm(.immolation), hostile: false, color: Patron.pyre.color)
             }
@@ -382,6 +450,7 @@ extension GameScene {
             guard let next = candidates.min(by: { $0.position.distance(to: from) < $1.position.distance(to: from) }) else { break }
             hitSet.insert(ObjectIdentifier(next))
             lightningBolt(from: from, to: next.position, fromHeight: 30, toHeight: 30)
+            if runData.has(.wildfire) { next.applyBurn(dps: 5, time: 3) }
             dealDamage(next, damage * runData.damageMult, color: Patron.tempest.color)
             current = next
         }
@@ -435,7 +504,16 @@ extension GameScene {
             p.invuln = 0.3
             return
         }
+        if runData.hasRelic(.wardstone) && !wardSpent {
+            wardSpent = true
+            p.invuln = 0.6
+            floatText("WARDED", at: p.position, height: 80, color: Relic.wardstone.color)
+            shockwave(at: p.position, radius: 80, color: Relic.wardstone.color)
+            sfx(.block, 0.9)
+            return
+        }
         var dmg = amount * runData.damageTakenMult
+        if runData.hasRelic(.candle) && runData.hp <= runData.maxHp * 0.35 { dmg *= 0.75 }
         if runData.has(.glacialArmor) { dmg *= max(0.5, 1 - 0.1 * runData.pm(.glacialArmor)) }
         runData.hp -= dmg
         p.invuln = 0.75
@@ -449,6 +527,12 @@ extension GameScene {
         flashLight(at: p.position, radius: 240, color: Ink.blood, alpha: 0.8, duration: 0.3)
         Haptics.heavy()
         sfx(.playerHurt)
+        if runData.has(.thunderHeart) {
+            for e in enemies where e.canHit && e.position.distance(to: p.position) < 300 {
+                lightningBolt(from: e.position, to: e.position, fromHeight: 260, toHeight: 10)
+                dealDamage(e, 40 * runData.damageMult, color: Duo.thunderHeart.color)
+            }
+        }
         if let s = src {
             p.lungeVel = (p.position - s).normalized * 320
             p.lungeTime = 0.1

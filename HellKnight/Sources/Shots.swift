@@ -34,7 +34,17 @@ enum ShotMode {
             RunStore.clear()
             Settings.guideDone = false
             return GameScene(size: size, runData: RunState(weapon: .blade))
+        case "chronicle":
+            Meta.shared.data.runs = 7
+            Meta.shared.data.wins = 1
+            Meta.shared.data.bestTimes = ["0": 1093]
+            Meta.shared.data.history = [RunRecord(weapon: 0, form: 1, depth: 2, room: 6, won: true, time: 1093, heat: 3, kills: 148),
+                                        RunRecord(weapon: 1, form: 2, depth: 1, room: 4, won: false, time: 611, heat: 0, kills: 83),
+                                        RunRecord(weapon: 2, form: 0, depth: 0, room: 6, won: false, time: 402, heat: 0, kills: 47)]
+            return SanctumScene(size: size)
         case "sanctum", "vows":
+            Meta.shared.data.forms = ["0.1"]
+            Meta.shared.data.held = ["0": 1]
             Meta.shared.data.souls = 240
             Meta.shared.data.ranks = ["vigor": 2, "might": 1, "rebirth": 1]
             Meta.shared.data.runs = 7
@@ -49,6 +59,7 @@ enum ShotMode {
             run.slots[.attack] = Boon(kind: .slot(.attack, .pyre), rarity: .rare)
             run.slots[.dash] = Boon(kind: .slot(.dash, .tempest), rarity: .common)
             run.passives[.bloodPact] = .common
+            if shot == "forms" { run.form = 2 }
             switch shot {
             case "game1":
                 run.depth = 1

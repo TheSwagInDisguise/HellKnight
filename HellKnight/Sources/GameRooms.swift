@@ -18,6 +18,8 @@ extension GameScene {
         enemies.removeAll()
         projectiles.removeAll()
         pools.removeAll()
+        wardSpent = false
+        sureCrit = 0
         pickups.removeAll()
         doors.removeAll()
         breakables.removeAll()
@@ -68,7 +70,7 @@ extension GameScene {
         p.zPosition = depthZ(p.position)
         world.addChild(p)
         player = p
-        stage?.addPlayer(p)
+        stage?.addPlayer(p, glow: runData.arms.glow)
         camBase = clampCam(isoProject(p.position))
         cam.position = camBase
         let ghost = SKSpriteNode(texture: p.body.texture, size: p.body.size)

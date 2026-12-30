@@ -64,6 +64,7 @@ extension GameScene {
         if type == .boss { foes = [.boss, .imp, .wisp] }
         task = pickTask()
         if task != .none { foes.formUnion([.totem, .imp, .archer, .wisp, .crawler, .stalker]) }
+        NSLog("CHECK enter d%d r%d %@ %@", runData.depth, runData.room, "\(type) \(task)", foes.map { "\($0)" }.sorted().joined(separator: ","))
         stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, foes: foes)
         drawRoom(pal)
         stage?.buildFloor(room, hash: cellHash)

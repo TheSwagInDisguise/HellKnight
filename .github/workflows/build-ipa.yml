@@ -92,11 +92,11 @@ jobs:
   # The robot views only play: a rare crash needs hours of fighting, not minutes, to show itself.
   screenshots:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        view: [2d, 3d, robot1, robot2, robot3]
+        view: [2d, 3d, robot1, robot2, keep1, keep2]
     name: screenshots-${{ matrix.view }}
     steps:
       - uses: actions/checkout@v4
@@ -179,17 +179,22 @@ jobs:
             done
           fi
           if [ "$V" != 3d ]; then
-            # A robot plays one whole run in the 3D view. It stops early once the run is over or the app is gone.
-            xcrun simctl launch "$UDID" com.hellknight.game -play 1 -renderer 3d -stats 1
-            for i in $(seq 1 50); do
-              sleep 30
-              xcrun simctl io "$UDID" screenshot "shots/play_$(printf %02d $i).png" 2> /dev/null
-              pgrep -x HellKnight > /dev/null || { echo "play: NOT RUNNING at $i"; break; }
-              xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "HellKnight" AND eventMessage CONTAINS "play FINISHED"' | grep -q "CHECK play FINISHED" && { echo "play: finished"; break; }
+            # A robot plays whole runs in the 3D view. It stops early once a run is over or the app is gone.
+            RUNS="1 2"; [ "$V" = 2d ] && RUNS="1"
+            KEEP=0; case "$V" in keep*) KEEP=1;; esac
+            for n in $RUNS; do
+              xcrun simctl launch "$UDID" com.hellknight.game -play 1 -renderer 3d -stats 1 -keep $KEEP
+              for i in $(seq 1 50); do
+                sleep 30
+                xcrun simctl io "$UDID" screenshot "shots/play${n}_$(printf %02d $i).png" 2> /dev/null
+                pgrep -x HellKnight > /dev/null || { echo "play $n: NOT RUNNING at $i"; sleep 25; break; }
+                xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "HellKnight" AND eventMessage CONTAINS "play FINISHED"' | grep -q "CHECK play FINISHED" && { echo "play $n: finished" | tee -a shots/finished.txt; break; }
+              done
+              xcrun simctl terminate "$UDID" com.hellknight.game || true
+              sleep 3
             done
-            xcrun simctl terminate "$UDID" com.hellknight.game || true
           fi
-          xcrun simctl spawn "$UDID" log show --last 50m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK" OR eventMessage CONTAINS "Fatal error")' > shots/app.log || true
+          xcrun simctl spawn "$UDID" log show --last 80m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK" OR eventMessage CONTAINS "Fatal error")' > shots/app.log || true
           cat shots/app.log | cut -c1-240
           for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/ && python3 tools/crashlog.py "$f"; done
           for f in shots/*.png; do
@@ -211,7 +216,8 @@ jobs:
           BAD=0
           for f in shots/*.ips; do [ -f "$f" ] && { echo "CRASHED: $f"; BAD=1; }; done
           if [ "${{ matrix.view }}" != 3d ]; then
-            grep -q "play FINISHED" shots/app.log || { echo "The robot did not finish"; BAD=1; }
+            WANT=2; [ "${{ matrix.view }}" = 2d ] && WANT=1
+            [ "$(cat shots/finished.txt 2> /dev/null | wc -l)" -ge $WANT ] || { echo "The robot did not finish"; BAD=1; }
             if grep -q "play STUCK" shots/app.log; then echo "The robot got stuck"; BAD=1; fi
           fi
           exit $BAD

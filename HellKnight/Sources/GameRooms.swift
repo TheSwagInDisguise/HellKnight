@@ -642,7 +642,7 @@ extension GameScene {
         hud.fade(to: 1, duration: 0.3) { [weak self] in
             guard let self = self else { return }
             self.buildRoom()
-            self.hud.fade(to: 0, duration: 0.35) { [weak self] in
+            self.reveal(0.35) { [weak self] in
                 self?.state = .playing
             }
         }

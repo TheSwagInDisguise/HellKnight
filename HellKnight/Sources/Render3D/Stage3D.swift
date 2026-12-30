@@ -97,7 +97,9 @@ final class Stage3D {
         Paint.prepare()
         // How often RealityKit really draws, measured over its first two busy seconds.
         beat = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] ev in
-            guard let s = self, s.beats >= 0 else { return }
+            guard let s = self else { return }
+            if ev.deltaTime < 0.1 { s.calmFrames += 1 }
+            guard s.beats >= 0 else { return }
             s.beats += 1
             s.beatTime += ev.deltaTime
             guard s.beatTime >= 2 else { return }
@@ -111,6 +113,11 @@ final class Stage3D {
     private var beat: Cancellable?
     private var beats = 0, beatTime = 0.0
 
+    /// A new chamber's meshes and shaders reach the graphics chip a little after they are made. The screen stays dark
+    /// until a few frames in a row have gone by without a stall, or until `resetAt` is too long ago to wait any more.
+    private var calmFrames = 0, resetAt = 0.0
+    var isDrawn: Bool { (chunks.isEmpty && calmFrames >= 6) || CACurrentMediaTime() - resetAt > 3 }
+
     // MARK: Room lifecycle
 
     static let bosses = ["gorrath", "vexis", "malphor"]
@@ -121,6 +128,8 @@ final class Stage3D {
         for c in Array(actorRoot.children) { c.removeFromParent() }
         actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
         urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]; auras = []
+        calmFrames = 0
+        resetAt = CACurrentMediaTime()
         Kit.load(depth)
         // The champion's helpers come along with it.
         var all = foes
@@ -162,6 +171,7 @@ final class Stage3D {
 
     private func joinChunks() {
         guard !chunks.isEmpty else { return }
+        calmFrames = 0
         for (k, items) in chunks {
             guard let m = Kit.merged(items) else { continue }
             // Floors only receive shadows; drawing them into the shadow map would be wasted work.

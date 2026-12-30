@@ -32,6 +32,7 @@ final class GameScene: BaseScene {
     /// Set when a task ends the fight, so foes still climbing out of their portals never arrive.
     var abortSpawns = false
     var roomHits = 0
+    private var hidden = false
     var strikes = 0
     var shakeAmt: CGFloat = 0
     var camBase = CGPoint.zero
@@ -95,7 +96,18 @@ final class GameScene: BaseScene {
         if shot == nil {
             NotificationCenter.default.addObserver(self, selector: #selector(leftApp), name: UIApplication.willResignActiveNotification, object: nil)
         }
-        hud.fade(to: 0, duration: 0.6) {}
+        reveal(0.6) {}
+    }
+
+    /// Lifts the darkness once the new chamber is really on screen; nothing in it moves before that.
+    func reveal(_ duration: CGFloat, _ done: @escaping () -> Void) {
+        hidden = true
+        hud.run(.sequence([.wait(forDuration: 0.03), .run { [weak self] in
+            guard let self = self else { return }
+            guard self.stage?.isDrawn ?? true else { return self.reveal(duration, done) }
+            self.hidden = false
+            self.hud.fade(to: 0, duration: duration, completion: done)
+        }]))
     }
 
     /// A call or a swipe home mid-fight shouldn't cost a life.
@@ -171,7 +183,7 @@ final class GameScene: BaseScene {
             controls.castLabel.text = "\(p.castCharges)"
         }
         robot?.update(self, dt)
-        guard state == .playing, player != nil, room != nil else { return }
+        guard state == .playing, !hidden, player != nil, room != nil else { return }
         if hitstop > 0 {
             // Time crawls rather than stops, so a flurry of light hits never looks like dropped frames.
             hitstop -= dt

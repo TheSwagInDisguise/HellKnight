@@ -284,7 +284,7 @@ final class Actor3D {
                 return p
             }
             p.emissiveColor = .init(color: c)
-            p.emissiveIntensity = Float(f) / 8 * 0.28
+            p.emissiveIntensity = Float(f) / 8 * 0.10
             return p
         }
     }

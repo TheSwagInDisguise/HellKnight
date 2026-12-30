@@ -135,7 +135,7 @@ final class Stage3D {
         sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xfff3dc), UIColor(hex: 0xf0ecff)][min(depth, 2)]
         sun.light.intensity = 6200
         rim.light.color = [UIColor(hex: 0xff9a66), UIColor(hex: 0xb8d89a), UIColor(hex: 0x9a90ff)][min(depth, 2)]
-        rim.light.intensity = 3600
+        rim.light.intensity = [3600, 3600, 350][min(depth, 2)]      // the Abyss has a polished floor that would mirror it
         fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(1.03, 1.0, 0.95, 0.88), SIMD4(1.02, 0.98, 1.0, 0.9)][min(depth, 2)]
     }
 

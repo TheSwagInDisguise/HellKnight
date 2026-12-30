@@ -266,15 +266,15 @@ final class SanctumScene: BaseScene {
         }
         if leaf == .feats { return buildFeats(T: T, B: B) }
         if leaf == .daily { return buildDaily(T: T, B: B) }
-        let book = Button("Chronicle", size: CGSize(width: 110, height: 28), fontSize: 11) { [weak self] in
+        let book = Button("Chronicle", size: CGSize(width: 100, height: 28), fontSize: 11) { [weak self] in
             self?.showChronicle = true
             self?.build()
         }
-        book.position = CGPoint(x: L + 55, y: T - 6)
+        book.position = CGPoint(x: L + 50, y: T - 6)
         book.zPosition = 10
         addChild(book)
-        let feats = Button("Feats · \(meta.data.feats.count)/\(Feat.all.count)", size: CGSize(width: 112, height: 28), fontSize: 11) { [weak self] in self?.open(.feats) }
-        feats.position = CGPoint(x: L + 172, y: T - 6)
+        let feats = Button("Feats \(meta.data.feats.count)/\(Feat.all.count)", size: CGSize(width: 92, height: 28), fontSize: 11) { [weak self] in self?.open(.feats) }
+        feats.position = CGPoint(x: L + 154, y: T - 6)
         feats.zPosition = 10
         addChild(feats)
 

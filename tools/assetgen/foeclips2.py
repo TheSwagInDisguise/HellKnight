@@ -4,6 +4,7 @@ warden strikes at .65 of 1.0; stalker cuts at .50 of .75."""
 import math
 from lib import v3
 from foeclips import A, S, C, TAU, base, breather, walker
+from rigpose import step, strides
 
 # ---------------------------------------------------------------- Hound
 
@@ -20,6 +21,7 @@ def ho_idle(t):
     return p
 
 
+@strides(.32, .30)
 def ho_run(t):
     """A bounding gallop: hind feet together, then front, back bending between."""
     a = TAU * t
@@ -27,8 +29,8 @@ def ho_run(t):
     b = S(a)
     def foot(x0, y, ph, reach):
         q = a + ph
-        up = max(0, -S(q))
-        return x0 + reach * C(q), y, .10 + .20 * up, 40 * up - 14 * max(0, C(q))
+        x, up, tip = step(q, .32, .30)
+        return x0 + x, y, .10 + .19 * up, tip
     x, y, z, r = foot(.24, .15, 0, .30); p['lh'] = A(x, y, z); p['ld'] = A(C(math.radians(r)), 0, -S(math.radians(r)))
     x, y, z, r = foot(.24, -.15, -.5, .30); p['rh'] = A(x, y, z); p['rd'] = A(C(math.radians(r)), 0, -S(math.radians(r)))
     p['lf'] = A(*foot(-.44, .15, math.pi - .2, .32), 0); p['rf'] = A(*foot(-.44, -.15, math.pi - .7, .32), 0)
@@ -66,7 +68,7 @@ def sl_hands(p, a, w):
 
 
 SLAG = {
-    'idle': (2.0, True, breather(sl, 2.4)), 'run': (.78, True, walker(sl, .24, .15, .16, .11, hands=sl_hands, lean=6, twist=10, bob=.04)),
+    'idle': (2.0, True, breather(sl, 2.4)), 'run': (.78, True, walker(sl, .25, .15, .16, .11, hands=sl_hands, lean=6, twist=10, bob=.04, duty=.56)),
     'attack': (1.0, False, [
         (0, dict(sl)),
         (.26, dict(off=(-.06, 0, -.10), hips=(-6, -24, 0), chest=(-10, -22, 0), head=(4, 40, 0), rh=(-.30, -.34, 1.24), rd=(-.9, 0, .1), ru=(-.1, 0, 1), rp=(-.2, -1, .3), lh=(.38, .34, 1.02), **{'b.pot': (-6, 0, 0)})),
@@ -89,14 +91,15 @@ cr = dict(off=(0, 0, 0), hips=(0, 0, 0), chest=(0, 0, 0), head=(4, 0, 0), jaw=(6
 
 
 def cr_loop(reach, lift, bob, jaw, n=1):
+    @strides(reach, .5)
     def f(t):
         a = TAU * t
         p = base(cr)
-        def step(x, y, ph):
-            q = a * n + ph
-            return A(x + reach * C(q), y, .06 + lift * max(0, -S(q)))
-        p['lh'] = step(.52, .60, 0); p['rh'] = step(.52, -.60, math.pi)
-        p['lf'] = A(*step(-.54, .60, .6), 0, 0); p['rf'] = A(*step(-.54, -.60, math.pi + .6), 0, 0)
+        def put(x, y, ph):
+            fx, up, _ = step(a * n + ph, reach, .5)
+            return A(x + fx, y, .06 + lift * up)
+        p['lh'] = put(.52, .60, 0); p['rh'] = put(.52, -.60, math.pi)
+        p['lf'] = A(*put(-.54, .60, .6), 0, 0); p['rf'] = A(*put(-.54, -.60, math.pi + .6), 0, 0)
         for s, sg, ph in (('L', 1, math.pi), ('R', -1, 0)):
             q = a * n + ph
             p['b.mid.' + s] = A(0, sg * reach * 80 * C(q), -sg * lift * 70 * max(0, -S(q)))
@@ -110,7 +113,7 @@ def cr_idle(t):
 
 
 CRAWL = {
-    'idle': (1.5, True, cr_idle), 'run': (.50, True, cr_loop(.16, .20, .02, 10)),
+    'idle': (1.5, True, cr_idle), 'run': (.50, True, cr_loop(.22, .18, .02, 10)),
     'attack': (.70, False, [
         (0, dict(cr)), (.32, dict(off=(-.18, 0, .10), hips=(-6, 0, 0), chest=(-18, 0, 0), head=(-8, 0, 0), jaw=(34, 0, 0), lh=(.40, .52, .74), rh=(.40, -.52, .74), **{'b.tail1': (-30, 0, 0)})),
         (.40, dict(off=(.24, 0, -.10), hips=(6, 0, 0), chest=(14, 0, 0), head=(6, 0, 0), jaw=(0, 0, 0), lh=(.98, .22, .10), rh=(.98, -.22, .10), _lin=1)), (.50, dict(off=(.22, 0, -.10))), (.70, dict(cr)),
@@ -143,9 +146,9 @@ WHIT = [
     (.65, dict(off=(.14, 0, -.24), hips=(26, 6, 0), chest=(20, 14, 0), head=(-26, -12, 0), rh=(.66, -.16, .62), rd=(.8, .1, -.6), ru=(.6, 0, .8), lh=(-.02, .52, .92), ld=(.4, 1, 0), _lin=1)),
     (.80, dict(off=(.14, 0, -.25))), (1.0, dict(wa))]
 WARDEN = {
-    'idle': (2.2, True, breather(wa, 1.8)), 'run': (.84, True, walker(wa, .24, .14, .14, .11, hands=wa_hands, lean=4, twist=4, bob=.03)),
+    'idle': (2.2, True, breather(wa, 1.8)), 'run': (.84, True, walker(wa, .26, .14, .14, .11, hands=wa_hands, lean=4, twist=4, bob=.03, duty=.56)),
     'attack': (1.0, False, WHIT),
-    'charge': (.46, True, lambda t: (lambda p: (p.update(lh=A(.46, .02, 1.06), hips=p['hips'] + A(16, 0, 0), rh=A(-.20, -.44, 1.0)), p)[1])(walker(wa, .40, .22, .14, .11, lean=8, twist=4, bob=.05)(t))),
+    'charge': (.46, True, strides(.40, .40)(lambda t: (lambda p: (p.update(lh=A(.46, .02, 1.06), hips=p['hips'] + A(16, 0, 0), rh=A(-.20, -.44, 1.0)), p)[1])(walker(wa, .40, .22, .14, .11, lean=8, twist=4, bob=.05, duty=.40)(t)))),
     'hurt': (.20, False, [(0, dict(wa, off=(-.08, 0, -.09), hips=(-6, -20, 0), chest=(-8, 0, 0), head=(-14, 30, 8), jaw=(24, 0, 0), lh=(.26, .14, 1.06))), (.20, dict(wa))]),
     'death': (.80, False, [
         (0, dict(wa, hips=(-14, 0, 0), chest=(-16, 0, 0), head=(-26, 0, 0), jaw=(40, 0, 0), lh=(.20, .60, 1.20), ld=(.8, .6, .2), rh=(-.10, -.60, 1.30))),
@@ -166,7 +169,7 @@ def st_hands(p, a, w):
 
 
 STALK = {
-    'idle': (1.8, True, breather(st, 2)), 'run': (.52, True, walker(st, .40, .26, .10, .11, hands=st_hands, lean=20, twist=6, bob=.03)),
+    'idle': (1.8, True, breather(st, 2)), 'run': (.52, True, walker(st, .40, .24, .10, .11, hands=st_hands, lean=20, twist=6, bob=.03, duty=.42)),
     'attack': (.75, False, [
         (0, dict(st)), (.20, dict(off=(-.12, 0, -.20), hips=(6, -10, 0), chest=(4, 0, 0), head=(-6, 10, 0), lh=(-.04, .52, 1.42), rh=(-.04, -.52, 1.42), ld=(-.3, .6, .75), rd=(-.3, -.6, .75), lu=(-.8, 0, -.3), ru=(-.8, 0, -.3))),
         (.44, dict(off=(-.16, 0, -.24), lh=(-.08, .56, 1.46), rh=(-.08, -.56, 1.46))),

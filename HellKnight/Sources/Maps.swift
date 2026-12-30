@@ -413,6 +413,24 @@ final class Room {
         return best
     }
 
+    /// The closest spot to p where something can lie and be picked up without standing in fire or on spikes.
+    func safePoint(near p: CGPoint) -> CGPoint {
+        func safe(_ q: CGPoint) -> Bool {
+            for (dx, dy) in [(0, 0), (34, 0), (-34, 0), (0, 34), (0, -34)] as [(CGFloat, CGFloat)] where cellAt(q + CGPoint(x: dx, y: dy)) != .floor { return false }
+            return !blocked(q, 30)
+        }
+        if safe(p) { return p }
+        var best = startPoint
+        var near = CGFloat.greatestFiniteMagnitude
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let q = center(c, r), d = q.distance(to: p)
+                if d < near && safe(q) { best = q; near = d }
+            }
+        }
+        return best
+    }
+
     // MARK: Flow field (enemy pathing)
 
     func computeFlow(to target: CGPoint) {
@@ -456,13 +474,17 @@ final class Room {
     func steer(from p: CGPoint, to target: CGPoint, radius: CGFloat) -> CGPoint {
         if walkLineClear(p, target, radius * 0.8) { return target }
         let (c, r) = colRow(p)
+        guard flow.count == cols * rows, c >= 0, r >= 0, c < cols, r < rows else { return target }
+        // Already as near as cells can bring us, such as beside someone standing in a burning pool: go straight on.
+        let here = flow[r * cols + c]
         var best = target
-        var bestV = Int.max
+        var bestV = here
         for dc in -1...1 {
             for dr in -1...1 {
                 if dc == 0 && dr == 0 { continue }
                 let nc = c + dc, nr = r + dr
-                guard nc >= 0, nr >= 0, nc < cols, nr < rows, flow.count == cols * rows else { continue }
+                guard nc >= 0, nr >= 0, nc < cols, nr < rows else { continue }
+                if dc != 0 && dr != 0 && !(Room.walkable(cell(nc, r)) && Room.walkable(cell(c, nr))) { continue }
                 let v = flow[nr * cols + nc]
                 if v < bestV {
                     bestV = v
@@ -470,6 +492,6 @@ final class Room {
                 }
             }
         }
-        return bestV == Int.max ? target : best
+        return best
     }
 }

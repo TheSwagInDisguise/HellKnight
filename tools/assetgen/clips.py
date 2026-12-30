@@ -8,7 +8,7 @@ import json, math, os, sys
 import numpy as np
 from lib import v3, unit          # loads bpy, which provides mathutils
 from mathutils import Quaternion, Vector
-from rigpose import Solver, euler, rot, frame_quat
+from rigpose import Solver, euler, rot, frame_quat, step, strides
 import knight, imp, foes, foes2, foeclips2, bosses, foeclips
 
 FPS = 30
@@ -73,16 +73,15 @@ def k_idle(t):
     return p
 
 
+@strides(.45, .35)
 def k_run(t):
     ph = 2 * math.pi * t
     p = {k: np.array(v, float) for k, v in GUARD.items()}
     def foot(a, y, yaw):
-        c, s = math.cos(a), math.sin(a)
-        x = -.06 + .43 * c
-        lift = max(0, -s)
-        return np.array([x, y, .115 + .30 * lift ** 1.2 + (.05 if c < -.5 else 0) * (1 - lift), (38 * max(0, -c) + 34 * lift - 14 * max(0, c)), yaw])
+        x, up, tip = step(a, .45, .35)
+        return np.array([x - .05, y, .115 + .30 * up + .0016 * max(0, tip) * (up < .3), tip, yaw])
     p['lf'], p['rf'] = foot(ph, .10, 4), foot(ph + math.pi, -.10, -4)
-    p['off'] = np.array([.03, 0, -.085 + .035 * math.cos(2 * ph + .6)])
+    p['off'] = np.array([.03, 0, -.115 + .034 * math.cos(2 * ph + 1.0)])
     tw = math.cos(ph)
     p['hips'] = np.array([13, 9 * tw, 3 * math.sin(ph)])
     p['spine'] = np.array([6, -8 * tw, 0]); p['chest'] = np.array([5, -11 * tw, 0]); p['head'] = np.array([-14, 10 * tw, 0])
@@ -195,12 +194,13 @@ def i_idle(t):
     return p
 
 
+@strides(.26, .40)
 def i_run(t):
     a = 2 * math.pi * t
     p = {k: np.array(v, float) for k, v in IG.items()}
     def foot(q, y):
-        c, s = math.cos(q), math.sin(q)
-        return np.array([-.08 + .24 * c, y, .20 + .17 * max(0, -s), 24 * max(0, -s) + 10 * max(0, -c)])
+        x, up, tip = step(q, .26, .40)
+        return np.array([x - .08, y, .20 + .17 * up, tip * .7])
     p['lf'], p['rf'] = foot(a, .15), foot(a + math.pi, -.15)
     p['off'] = np.array([0, 0, -.02 + .035 * math.cos(2 * a + .5)])
     p['hips'] = np.array([12, 6 * math.cos(a), 0]); p['chest'] = np.array([8, -9 * math.cos(a), 0]); p['head'] = np.array([-16, 5 * math.cos(a), 0])
@@ -268,7 +268,7 @@ def export(name, outdir):
                 prev[j] = q
                 R += [round(x, 4) for x in (q.x, q.z, -q.y, q.w)]
             O += [round(float(x), 4) for x in (off[0], off[2], -off[1])]
-        out['clips'][c] = dict(frames=n, duration=dur, loop=loop, rot=R, off=O)
+        out['clips'][c] = dict(frames=n, duration=dur, loop=loop, rot=R, off=O, stride=getattr(_s, 'stride', 0))
     p = os.path.join(outdir, name + '.anim.json')
     json.dump(out, open(p, 'w'), separators=(',', ':'))
     print(p, os.path.getsize(p) // 1024, 'KB')

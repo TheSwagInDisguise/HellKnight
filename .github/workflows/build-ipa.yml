@@ -186,9 +186,9 @@ jobs:
             done
             xcrun simctl terminate "$UDID" com.hellknight.game || true
           fi
-          xcrun simctl spawn "$UDID" log show --last 50m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK")' > shots/app.log || true
+          xcrun simctl spawn "$UDID" log show --last 50m --style compact --predicate 'process == "HellKnight" AND (eventMessage CONTAINS "AUDIO" OR eventMessage CONTAINS "CHECK" OR eventMessage CONTAINS "Fatal error")' > shots/app.log || true
           cat shots/app.log | cut -c1-240
-          for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/; done
+          for f in ~/Library/Logs/DiagnosticReports/HellKnight*.ips; do [ -f "$f" ] && cp "$f" shots/ && python3 tools/crashlog.py "$f"; done
           for f in shots/*.png; do
             w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
             h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')

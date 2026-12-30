@@ -164,8 +164,9 @@ final class GameScene: BaseScene {
         robot?.update(self, dt)
         guard state == .playing, player != nil, room != nil else { return }
         if hitstop > 0 {
+            // Time crawls rather than stops, so a flurry of light hits never looks like dropped frames.
             hitstop -= dt
-            return
+            dt *= 0.12
         }
         if shot != nil { updateShot(dt) }
         runData.time += Double(dt)

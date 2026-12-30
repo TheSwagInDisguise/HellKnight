@@ -32,8 +32,6 @@ final class GameViewController: UIViewController {
         apply3D()
         skView.isMultipleTouchEnabled = true
         skView.ignoresSiblingOrder = true
-        // 120 Hz on ProMotion displays; game logic is time-based so it runs the same at any rate.
-        skView.preferredFramesPerSecond = UIScreen.main.maximumFramesPerSecond
         skView.backgroundColor = .clear
         Audio.shared.start()
     }
@@ -55,6 +53,10 @@ final class GameViewController: UIViewController {
             Stage3D.shared = nil
         }
         skView.allowsTransparency = Stage3D.shared != nil
+        // The game has to step at the same beat the 3D world is drawn, or labels and bodies drift apart by a frame.
+        let most = UIScreen.main.maximumFramesPerSecond
+        skView.preferredFramesPerSecond = Stage3D.shared == nil ? most : 60
+        Stage3D.shared?.onPace = { [weak skView] fps in skView?.preferredFramesPerSecond = fps > 90 ? most : 60 }
     }
 
     override func viewDidLayoutSubviews() {

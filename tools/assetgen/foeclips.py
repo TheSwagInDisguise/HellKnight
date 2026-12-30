@@ -7,7 +7,7 @@ import math
 import numpy as np
 from lib import v3
 from mathutils import Vector
-from rigpose import euler, rot, frame_quat
+from rigpose import euler, rot, frame_quat, step, strides
 
 S, C, TAU = math.sin, math.cos, 2 * math.pi
 A = lambda *x: np.array(x, float)
@@ -42,15 +42,15 @@ def base(G):
     return {k: np.array(v, float) for k, v in G.items()}
 
 
-def walker(G, stride, lift, width, ankle, back=0, bob=.03, lean=10, twist=8, hands=None, extra=None, x0=0):
-    """A run/walk cycle over a guard pose."""
+def walker(G, stride, lift, width, ankle, back=0, bob=.03, lean=10, twist=8, hands=None, extra=None, x0=0, duty=.5):
+    """A run/walk cycle over a guard pose. `duty` is the share of the cycle each foot spends on the ground."""
+    @strides(stride, duty)
     def f(t):
         a = TAU * t
         p = base(G)
         def foot(q, y):
-            c, s = C(q), S(q)
-            up = max(0, -s)
-            return A(x0 + stride * c, y, ankle + lift * up ** 1.2 + (.04 if c < -.5 else 0) * (1 - up), 36 * max(0, -c) + 28 * up - 12 * max(0, c), 5 if y > 0 else -5)
+            x, up, tip = step(q, stride, duty)
+            return A(x0 + x, y, ankle + lift * up + .0014 * max(0, tip) * (up < .3), tip, 5 if y > 0 else -5)
         p['lf'], p['rf'] = foot(a, width), foot(a + math.pi, -width)
         p['off'] = p['off'] + A(0, 0, -bob + bob * C(2 * a + .6))
         w = C(a)
@@ -99,7 +99,7 @@ AIM = dict(off=(-.02, 0, -.09), hips=(0, -62, 0), spine=(0, -10, 0), chest=(0, -
            rd=(1, 0, 0), ru=(0, 0, 1), rp=(-.7, -.9, .35), lf=(.27, .08, .11, 0, 4), rf=(-.24, -.10, .11, 0, -70))
 ARCHER = {
     'idle': (1.8, True, breather(ar)),
-    'run': (.60, True, walker(ar, .36, .24, .10, .115, hands=ar_hands, x0=-.04)),
+    'run': (.60, True, walker(ar, .34, .22, .10, .115, hands=ar_hands, x0=-.04, duty=.48)),
     'attack': (.95, False, [
         (0, dict(ar)),
         (.16, dict(AIM, rh=(.34, -.02, 1.47), cape=(10, 8, 4))),
@@ -128,9 +128,10 @@ def br_hands(p, a, w):
     p['hips'][2] += 5 * S(a)
 
 
+@strides(.44, .38)
 def br_charge(t):
     a = TAU * t
-    p = walker(br, .44, .30, .22, .15, lean=30, twist=6, bob=.05, x0=-.12)(t)
+    p = walker(br, .44, .30, .22, .15, lean=30, twist=6, bob=.05, x0=-.12, duty=.38)(t)
     p['head'] = A(4, 0, 0); p['jaw'] = A(26, 0, 0); p['spine'] = A(8, 0, 0)
     p['lh'] = A(-.10 + .10 * C(a), .74, .86); p['rh'] = A(-.10 - .10 * C(a), -.74, .86)
     return p
@@ -138,7 +139,7 @@ def br_charge(t):
 
 BRUTE = {
     'idle': (2.0, True, breather(br, 3, sink=.018)),
-    'run': (.86, True, walker(br, .28, .17, .24, .14, hands=br_hands, lean=6, twist=9, bob=.04, x0=-.02)),
+    'run': (.86, True, walker(br, .30, .17, .24, .14, hands=br_hands, lean=6, twist=9, bob=.04, x0=-.02, duty=.58)),
     'attack': (.80, False, [
         (0, dict(br)),
         (.22, dict(off=(-.14, 0, -.06), hips=(-10, 0, 0), spine=(-6, 0, 0), chest=(-10, 0, 0), head=(-16, 0, 0), jaw=(30, 0, 0), lh=(.10, .84, 1.30), rh=(.10, -.84, 1.30), lf=(.20, .28, .14, 0, 14))),
@@ -235,7 +236,7 @@ def go_cast(t):
 
 GORRATH = {
     'idle': (2.2, True, breather(go, 2.6, sink=.016)),
-    'run': (.84, True, walker(go, .32, .18, .24, .14, hands=go_hands, lean=9, twist=9, bob=.045)),
+    'run': (.84, True, walker(go, .32, .18, .24, .14, hands=go_hands, lean=9, twist=9, bob=.045, duty=.58)),
     'attack': (1.0, False, [
         (0, dict(go)),
         (.42, dict(off=(-.10, 0, -.02), hips=(-8, -20, 0), spine=(-6, -8, 0), chest=(-10, -14, 0), head=(4, 34, 0), jaw=(22, 0, 0), rh=(-.10, -.52, 2.05), rp=(-.4, -1, .4), lh=(.44, .52, 1.10), lf=(.24, .28, .14, 0, 14))),
@@ -347,7 +348,7 @@ def ma_cast(t):
 
 MALPHOR = {
     'idle': (2.4, True, breather(ma, 1.8, lambda p, a: p.__setitem__('b.halo', A(0, 0, 7 * S(a))))),
-    'run': (.76, True, walker(ma, .38, .22, .11, .115, hands=ma_hands, lean=10, twist=8)),
+    'run': (.76, True, walker(ma, .36, .20, .11, .115, hands=ma_hands, lean=10, twist=8, duty=.52)),
     'attack': (1.0, False, [
         (0, dict(ma)),
         (.42, dict(off=(-.06, 0, -.04), hips=(-6, -26, 0), spine=(-6, -10, 0), chest=(-10, -16, 0), head=(4, 46, 0), jaw=(16, 0, 0), rh=(.0, -.42, 2.02), rp=(-.3, -1, .3), lh=(.50, .30, 1.36), cape=(4, 6, 6), lf=(.30, .18, .11, 0, 8), rf=(-.28, -.20, .13, 10, -34))),
@@ -395,6 +396,7 @@ def knight_sets(K):
             p[k] = q[k]
         p['rh'] = p['rh'] + A(0, 0, .012 * w); p['lh'] = p['lh'] + A(0, 0, .012 * w)
         return p
+    @strides(.45, .35)
     def p_run(t):
         p = K.k_run(t); a = TAU * t
         q = base(two(dict(PG, rh=(-.16 + .05 * C(a), -.42, 1.02), rd=(.90, .30, .10), ru=(0, 0, 1))))
@@ -427,6 +429,7 @@ def knight_sets(K):
                 p[k] = q[k]
         p['off'] = p['off'] + A(0, 0, .012 * w); p['rh'] = p['rh'] + A(0, 0, .02 * w); p['lh'] = p['lh'] + A(0, 0, -.02 * w)
         return p
+    @strides(.45, .35)
     def f_run(t):
         p = K.k_run(t); w = C(TAU * t)
         p['rh'] = A(.10 + .26 * w, -.34, 1.12 + .08 * w); p['rd'] = A(.5, 0, .9); p['ru'] = A(-.9, 0, .5); p['lh'] = A(.10 - .26 * w, .34, 1.12 - .08 * w); p['ld'] = A(.5, 0, .9)

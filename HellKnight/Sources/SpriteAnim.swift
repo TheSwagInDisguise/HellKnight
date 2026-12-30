@@ -62,7 +62,8 @@ final class Animator {
     /// What was asked for, even when this sheet has no such row; the 3D models often do.
     private(set) var asked = ""
     private var frames: [SKTexture] = []
-    private var time: CGFloat = 0
+    /// Frames played so far. Counted up rather than worked out from the clock, so a change of speed never skips the pose.
+    private var cursor: CGFloat = 0
     private var fps: CGFloat = 12
     private var loops = true
 
@@ -73,11 +74,11 @@ final class Animator {
     }
 
     /// True while a non-looping animation is still running.
-    var busy: Bool { !loops && time * fps < CGFloat(frames.count) }
+    var busy: Bool { !loops && cursor < CGFloat(frames.count) }
 
     var isLooping: Bool { loops }
     /// Progress through the current animation: 0...1, or running on past 1 while looping.
-    var phase: Float { Float(time * fps / CGFloat(max(1, frames.count))) }
+    var phase: Float { Float(cursor / CGFloat(max(1, frames.count))) }
 
     /// Loop an animation (keeps its phase if it is already playing).
     func play(_ name: String, fps: CGFloat) {
@@ -98,14 +99,14 @@ final class Animator {
         asked = name
         frames = sheet.frames(n)
         self.loops = loops
-        time = 0
+        cursor = 0
         sprite?.texture = frames.first
     }
 
     func update(_ dt: CGFloat) {
         guard !frames.isEmpty else { return }
-        time += dt
-        var i = Int(time * fps)
+        cursor += dt * fps
+        var i = Int(cursor)
         i = loops ? i % frames.count : min(frames.count - 1, i)
         sprite?.texture = frames[i]
     }

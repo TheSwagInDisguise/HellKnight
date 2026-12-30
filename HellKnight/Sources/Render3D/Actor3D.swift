@@ -11,6 +11,8 @@ final class ClipSet {
             let loop: Bool
             let rot: [Float]
             let off: [Float]
+            /// Ground one cycle of a walk covers, for a body of size 1; 0 when the feet don't carry it.
+            let stride: Float?
         }
         let joints: [String]
         let root: String
@@ -73,13 +75,34 @@ final class Actor3D {
     private let rootJoint: Int
     private var base: [any RealityKit.Material]
     private var yaw: Float
+    private var turning: Float = 0            // radians a second
     private var clip = ""
     private var idleClock: Float = Float.random(in: 0...2)
     private var deathClock: Float = 0
-    private var blend: Float = 1
-    private var blendTime: Float = 0.07
-    private var from: [simd_quatf], fromOff = SIMD3<Float>.zero
     private var cur: [simd_quatf], curOff = SIMD3<Float>.zero
+    private var mixed: [simd_quatf], mixedOff = SIMD3<Float>.zero
+
+    // Changing clips: what is left of the old pose rides on top of the new clip and dies away, keeping its momentum.
+    private var last: [simd_quatf], lastOff = SIMD3<Float>.zero
+    private var spin: [SIMD3<Float>]
+    private var gap: [SIMD3<Float>], push: [SIMD3<Float>]
+    private var gapOff = SIMD3<Float>.zero
+    private var settle: Float = 0, sinceChange: Float = 10
+
+    // Walking: legs turn with the ground covered, and idle melts into the walk as speed builds.
+    private(set) var shown = CGPoint.zero
+    private var placed = false
+    private var covered: Float = 0
+    private var pace: Float = 0
+    private var gait = Float.random(in: 0...1)
+    private var walking: Float = 0
+
+    // Cloth, tails and the body's own weight: each link chases the body's speed a little later than the one before.
+    private var chase = [SIMD2<Float>](repeating: .zero, count: 4), chaseV = [SIMD2<Float>](repeating: .zero, count: 4)
+    private var heft = SIMD2<Float>.zero, heftV = SIMD2<Float>.zero
+    private var body = SIMD2<Float>.zero
+    private let legs: [Int]
+    private let loose: [(joint: Int, link: Int, tail: Bool, gain: Float)]
     private var flash = -1
     private var flashColor = UIColor.white
     private var lastAlpha: Float = 1
@@ -134,8 +157,24 @@ final class Actor3D {
         slot = sl
         rootJoint = r
         let id = [simd_quatf](repeating: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), count: cs.raw.joints.count)
-        from = id
         cur = id
+        mixed = id
+        last = id
+        let none = [SIMD3<Float>](repeating: .zero, count: id.count)
+        spin = none
+        gap = none
+        push = none
+        let flame = name == "wisp"
+        legs = cs.raw.joints.indices.filter { i in ["thigh", "shin", "foot", "hip.", "knee"].contains { cs.raw.joints[i].hasPrefix($0) } }
+        loose = cs.raw.joints.enumerated().compactMap { (i, j) -> (joint: Int, link: Int, tail: Bool, gain: Float)? in
+            let n = Int(String(j.last ?? "0")) ?? 0
+            for (stem, tail, gain) in [("cape", false, 1), ("robe", false, 0.8), ("veil", false, 1), ("tabard", false, 1), ("tail", true, flame ? -1.6 : 0.8)] as [(String, Bool, Float)] where j.hasPrefix(stem) {
+                return (i, min(3, max(0, n - 1)), tail && !flame, gain)
+            }
+            if j.hasPrefix("ten") { return (i, 1, false, 0.8) }
+            if j.hasPrefix("tip") { return (i, 2, false, 0.9) }
+            return nil
+        }
         entity.addChild(body)
         entity.addChild(flashBody)
     }
@@ -161,13 +200,70 @@ final class Actor3D {
     }
 
     func move(to g: CGPoint, yaw a: CGFloat, sharp: Bool, _ dt: Float) {
+        if !placed {
+            placed = true
+            shown = g
+            yaw = Float(a)
+        }
+        // Foes shouldering past each other are nudged every frame; the eye gets the smooth version of that path.
+        let was = shown
+        let far = g.distance(to: shown)
+        if isPlayer || far > 90 || dt <= 0 {
+            shown = g
+        } else {
+            shown = shown + (g - shown) * CGFloat(1 - expf(-dt * (30 + 0.12 * Float(far) / dt)))
+        }
         var d = Float(a) - yaw
         while d > .pi { d -= 2 * .pi }
         while d < -.pi { d += 2 * .pi }
-        yaw += d * (1 - expf(-dt * (sharp ? 45 : 16)))
-        entity.position = Ground.p(g) + SIMD3(0, lift, 0)
-        entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0])
+        let before = yaw
+        if sharp {
+            yaw += d * (1 - expf(-dt * 45))
+            turning = 0
+        } else {
+            let w: Float = isPlayer ? 24 : 13
+            let h = min(dt, 0.034)
+            turning += (d * w * w - 2 * w * turning) * h
+            yaw += turning * h
+        }
+        if dt > 0 {
+            let step = SIMD2(Float(shown.x - was.x), Float(shown.y - was.y)) * Ground.scale
+            let fwd = SIMD2(cosf(yaw), sinf(yaw)), left = SIMD2(-sinf(yaw), cosf(yaw))
+            let jump = far > 90
+            let along = jump ? 0 : simd_dot(step, fwd), side = jump ? 0 : simd_dot(step, left)
+            // Backing away turns the legs backwards; a sidestep still takes steps.
+            covered = along + 0.6 * abs(side)
+            pace += (simd_length(SIMD2(along, side)) / dt - pace) * (1 - expf(-dt * 14))
+            body += (SIMD2(along, side) / dt - body) * (1 - expf(-dt * 30))
+            sway(turn: jump ? 0 : (yaw - before) / dt, dt)
+        }
+        entity.position = Ground.p(shown) + SIMD3(0, lift, 0)
+        let lean = max(-0.11, min(0.11, heft.x * 0.020)), bank = max(-0.09, min(0.09, heft.y * 0.018))
+        entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: lean, axis: [0, 0, -1]) * simd_quatf(angle: -bank, axis: [1, 0, 0])
         entity.scale = SIMD3(repeating: size)
+    }
+
+    private func sway(turn: Float, _ dt: Float) {
+        var h = dt
+        while h > 0 {           // short steps keep the springs steady at any frame rate
+            let k = min(h, 1 / 120)
+            h -= k
+            var goal = body
+            goal.y -= max(-9, min(9, turn)) * 0.35
+            for i in 0..<4 {
+                let w = [13, 10, 8, 6.5][i] as Float
+                chaseV[i] += ((goal - chase[i]) * w * w - chaseV[i] * 0.7 * w) * k
+                chase[i] += chaseV[i] * k
+            }
+            heftV += ((body - heft) * 100 - heftV * 13) * k
+            heft += heftV * k
+        }
+    }
+
+    /// How far a link of cloth trails behind the body, in radians: x swings it back, y to the right.
+    private func trail(_ link: Int) -> SIMD2<Float> {
+        let t = (body - chase[link]) * 0.075
+        return SIMD2(max(-0.22, min(0.6, t.x)), max(-0.5, min(0.5, t.y)))
     }
 
     /// Mirrors the sprite's alpha and its colour flashes (hit white, windup red).
@@ -213,23 +309,83 @@ final class Actor3D {
             name = s
         } else if name == "idle" {
             idleClock += dt
-            phase = idleClock / (clips.raw.clips["idle"]?.duration ?? 2)
         }
-        let restart = name == clip && !a.isLooping && dying == nil && phase < lastPhase
+        // Idle and walk are one state, mixed by speed, so there is never a switch between them to see.
+        let calm = dying == nil && (name == "idle" || name == "run")
+        let key = calm ? "calm" : name
+        let restart = key == clip && !calm && !a.isLooping && dying == nil && phase < lastPhase
         lastPhase = phase
-        if name != clip || restart {
-            clip = name
-            from = cur
-            fromOff = curOff
-            blend = 0
-            // Attacks must connect at once: barely any blend in.
-            blendTime = name.hasPrefix("attack") || name == "spin" ? 0.025 : (name == "dash" ? 0.04 : 0.10)
+        let fresh = key != clip || restart
+        if fresh { clip = key }
+
+        // A swing on the move keeps the legs running underneath it.
+        let striding = isPlayer && !calm && dying == nil && name != "dash" && name != "spin"
+        let run = clips.raw.clips[calm || striding ? "run" : name]
+        let stride = (run?.stride ?? 0) * size
+        if stride > 0 {
+            gait += max(-3.2 * dt, min(3.2 * dt, covered / stride))
+        } else {
+            gait += dt / max(0.1, run?.duration ?? 1)
         }
-        clips.sample(name, phase, &cur, &curOff)
-        if blend < 1 {
-            blend = min(1, blend + dt / blendTime)
-            for j in cur.indices { cur[j] = simd_slerp(from[j], cur[j], blend) }
-            curOff = fromOff + (curOff - fromOff) * blend
+        if gait < 0 { gait += 64 }
+        if calm {
+            // A foe held still by a hit or a wind-up is not walking, whatever pushed it.
+            let to = max(0, min(1, (pace - 0.15) / 1.1))
+            walking += (to - walking) * (1 - expf(-dt * 13))
+            clips.sample("idle", idleClock / (clips.raw.clips["idle"]?.duration ?? 2), &cur, &curOff)
+            if name != "idle" { idleClock += dt }
+            if walking > 0.01 {
+                clips.sample("run", gait, &mixed, &mixedOff)
+                for j in cur.indices { cur[j] = simd_slerp(cur[j], mixed[j], walking) }
+                curOff += (mixedOff - curOff) * walking
+            }
+        } else {
+            clips.sample(name, a.isLooping && dying == nil && stride > 0 && !striding ? gait : phase, &cur, &curOff)
+            let to = striding ? max(0, min(0.85, (pace - 0.6) / 1.4)) : 0
+            walking += (to - walking) * (1 - expf(-dt * 13))
+            if striding && walking > 0.01 {
+                clips.sample("run", gait, &mixed, &mixedOff)
+                for j in legs { cur[j] = simd_slerp(cur[j], mixed[j], walking) }
+                curOff += (mixedOff - curOff) * walking
+            }
+        }
+
+        if fresh {
+            // Attacks must connect at once: the old pose is gone in a few frames.
+            settle = name.hasPrefix("attack") || name == "spin" || name == "hurl" ? 58 : (name == "dash" || name == "hurt" ? 42 : 20)
+            sinceChange = 0
+            for j in cur.indices {
+                gap[j] = Actor3D.turn(last[j] * cur[j].inverse)
+                push[j] = spin[j] + gap[j] * settle
+            }
+            gapOff = lastOff - curOff
+        }
+        if sinceChange * settle < 9 {
+            let fade = expf(-sinceChange * settle)
+            for j in cur.indices {
+                let v = (gap[j] + push[j] * sinceChange) * fade
+                let angle = simd_length(v)
+                if angle > 0.0005 { cur[j] = simd_quatf(angle: angle, axis: v / angle) * cur[j] }
+            }
+            curOff += gapOff * (1 + settle * sinceChange) * fade
+        }
+        sinceChange += dt
+        if dt > 0.001 {
+            for j in cur.indices {
+                let v = Actor3D.turn(cur[j] * last[j].inverse) / dt
+                let speed = simd_length(v)
+                spin[j] = speed > 10 ? v * (10 / speed) : v
+            }
+        }
+        last = cur
+        lastOff = curOff
+        if dying == nil {
+            for l in loose {
+                let t = trail(l.link) * l.gain
+                let back = simd_quatf(angle: t.x, axis: [0, 0, -1])
+                let side = l.tail ? simd_quatf(angle: t.y, axis: [0, 1, 0]) : simd_quatf(angle: -t.y, axis: [1, 0, 0])
+                cur[l.joint] = back * side * cur[l.joint]
+            }
         }
         var out = rest
         for i in out.indices where slot[i] >= 0 {
@@ -240,6 +396,14 @@ final class Actor3D {
         if flash > 0 { twin?.jointTransforms = out }
     }
     private var lastPhase: Float = 0
+
+    /// A rotation as axis times angle, the short way round.
+    private static func turn(_ q: simd_quatf) -> SIMD3<Float> {
+        let v = q.real < 0 ? -q.vector : q.vector
+        let im = SIMD3(v.x, v.y, v.z)
+        let s = simd_length(im)
+        return s < 1e-5 ? .zero : im / s * (2 * atan2f(s, v.w))
+    }
 
     /// A frozen, tinted copy for dash afterimages.
     func snapshot(_ c: UIColor) -> Entity {

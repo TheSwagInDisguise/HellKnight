@@ -14,6 +14,26 @@ def euler(pitch=0, yaw=0, roll=0):
     return rot('z', yaw) @ rot('y', pitch) @ rot('x', roll)
 
 
+def step(a, reach, duty):
+    """One foot of a gait at angle a: (how far ahead, how high 0..1, sole pitch). While it is down the foot moves back at
+    exactly the ground's speed, so a cycle covers 2 * reach / duty and nothing skates."""
+    u = (a / (2 * math.pi)) % 1
+    if u < duty:
+        t = u / duty
+        return reach * (1 - 2 * t), 0.0, 26 * max(0, t - .62) / .38 - 12 * max(0, .14 - t) / .14
+    t = (u - duty) / (1 - duty)
+    e = t * t * (3 - 2 * t)
+    return reach * (2 * e - 1), math.sin(math.pi * t) ** 1.15, 26 + 26 * math.sin(math.pi * min(1, t * 1.5)) - 38 * e
+
+
+def strides(reach, duty):
+    """Marks a loop with the ground its cycle covers; the game turns the legs by distance walked."""
+    def tag(f):
+        f.stride = round(2 * reach / duty, 4)
+        return f
+    return tag
+
+
 def frame_quat(a0, b0, a1, b1):
     """Rotation taking direction a0 to a1, with b0 kept as close as possible to b1."""
     def basis(a, b):

@@ -127,8 +127,9 @@ final class Player: SKNode {
             }
         }
         anim.update(dt)
-        if invuln > 0 && dashTime <= 0 {
-            body.alpha = sin(invuln * 40) > 0 ? 0.45 : 1
+        // Long enough to be from a blow, not the last moments of a dash.
+        if invuln > 0.08 && dashTime <= 0 {
+            body.alpha = sin(invuln * 22) > 0 ? 0.45 : 1
         } else {
             body.alpha = 1
         }

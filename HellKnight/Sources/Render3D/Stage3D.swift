@@ -1,3 +1,4 @@
+import Combine
 import RealityKit
 import SpriteKit
 import UIKit
@@ -90,7 +91,21 @@ final class Stage3D {
             pool.append(l)
         }
         Paint.prepare()
+        // How often RealityKit really draws, measured over its first two busy seconds.
+        beat = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] ev in
+            guard let s = self, s.beats >= 0 else { return }
+            s.beats += 1
+            s.beatTime += ev.deltaTime
+            guard s.beatTime >= 2 else { return }
+            let fps = Double(s.beats) / s.beatTime
+            s.beats = -1
+            NSLog("CHECK 3D draws at %d a second", Int(fps))
+            DispatchQueue.main.async { s.onPace?(fps) }
+        }
     }
+    var onPace: ((Double) -> Void)?
+    private var beat: Cancellable?
+    private var beats = 0, beatTime = 0.0
 
     // MARK: Room lifecycle
 
@@ -285,7 +300,10 @@ final class Stage3D {
     func addEnemy(_ e: Enemy) {
         for case let s as SKSpriteNode in e.children where s !== e.shadowNode { flat(s) }
         let look = Stage3D.look(e)
-        overlay(e.hpBack, height: (max(e.bodyHeight, look.tall * e.spriteScale) + 12) * Ground.upright, at: { [weak e] in e?.position ?? .zero }, alive: { [weak e] in e?.parent != nil })
+        overlay(e.hpBack, height: (max(e.bodyHeight, look.tall * e.spriteScale) + 12) * Ground.upright, at: { [weak self, weak e] in
+            guard let e = e else { return .zero }
+            return self?.actors[ObjectIdentifier(e)]?.shown ?? e.position
+        }, alive: { [weak e] in e?.parent != nil })
         // Burning, chilled or enraged: a pool of light at the feet, which also marks bosses' second phase.
         let aura = SKSpriteNode(texture: Tex.glow(), size: CGSize(width: e.radius * 5, height: e.radius * 5))
         aura.colorBlendFactor = 1

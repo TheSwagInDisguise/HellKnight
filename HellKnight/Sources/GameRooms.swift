@@ -861,8 +861,7 @@ extension GameScene {
 
     func spawnRoomReward(_ r: Reward) {
         let pk = Pickup(reward: r)
-        var p = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
-        if room.blocked(p, 30) { p = room.randomOpenPoint(margin: 40, avoid: p, minDist: 0) }
+        let p = room.safePoint(near: CGPoint(x: room.bounds.midX, y: room.bounds.midY))
         pk.position = p
         pk.zPosition = depthZ(p)
         world.addChild(pk)

@@ -690,7 +690,8 @@ extension GameScene {
         let d = runData.depth
         let r = runData.room
         let elite = runData.isEliteRoom
-        let count = elite ? 2 : (r <= 1 ? 2 : 3)
+        // The last realm's waves are long enough that two of them before its champion outlast the boss.
+        let count = elite || r <= 1 || (runData.isChampionRoom && d >= 2) ? 2 : 3
         let roster: [EnemyKind]
         switch d {
         case 0:

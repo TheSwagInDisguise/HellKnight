@@ -15,6 +15,8 @@ final class Robot {
     private var patched = 0
     private var met = Set<String>()
     private var stuck = 0
+    private var quiet: CGFloat = 0           // how long since anything in the chamber changed
+    private var seen = (hp: CGFloat(0), things: 0)
     private var finished = false
 
     static func start() -> RunState {
@@ -64,6 +66,7 @@ final class Robot {
             lost = 0
             patched = 0
             stuck = 0
+            quiet = 0
             met = []
             hp = run.hp
         }
@@ -88,8 +91,14 @@ final class Robot {
         } else {
             goal = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
         }
-        if clock > CGFloat(150 * (stuck + 1)) {
-            stuck += 1
+        // Stuck is a minute without a blow landed, a foe, a door or a prize changing, or five minutes in one place.
+        let life = g.enemies.reduce(0) { $0 + $1.hp }
+        let things = g.enemies.count * 1000 + g.pendingSpawns * 100 + g.pickups.count * 2 + (g.doorsOpen ? 1 : 0)
+        quiet = life < seen.hp - 0.01 || things != seen.things ? 0 : quiet + dt
+        seen = (life, things)
+        if quiet > 60 || clock > CGFloat(300 * (stuck + 1)) {
+            if clock > CGFloat(300 * (stuck + 1)) { stuck += 1 }
+            quiet = 0
             let who = g.enemies.map { "\($0.kind)@\(Int($0.position.x)),\(Int($0.position.y)) hp \(Int($0.hp))" }.joined(separator: " ")
             NSLog("CHECK play STUCK %@ knight %d,%d goal %d,%d doors %d pending %d %@", place, Int(p.position.x), Int(p.position.y), Int(goal.x), Int(goal.y), g.doorsOpen ? 1 : 0, g.pendingSpawns, who)
             p.position = room.resolve(goal, p.radius)

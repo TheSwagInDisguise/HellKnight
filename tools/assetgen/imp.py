@@ -52,21 +52,28 @@ def build():
     path = [(-.17, .11, .12), (-.12, .155, .15), (-.06, .165, .175), (.0, .16, .175), (.06, .165, .20), (.12, .145, .185), (.18, .095, .10), (.24, .08, .085)]
     zc = [.62, .67, .76, .86, .96, 1.05, 1.12, 1.17]
     pts = [v3(x, 0, z) for (x, _, _), z in zip(path, zc)]
-    m.tube(pts, [p[2] for p in path], 'impskin', core, seg=18, flat=.92)
+    m.tube(pts, [p[2] for p in path], 'charred', core, seg=18, flat=.92)
     # Belly plates
     for i, (x, z, r) in enumerate(((.055, .68, .10), (.105, .755, .125), (.150, .835, .13), (.195, .915, .125), (.225, .99, .10))):
-        m.ball((x - .02, 0, z), (.055, r, .052), 'impbelly', core, seg=12, rows=6)
+        m.ball((x - .030, 0, z), (.055, r * .80, .046), 'embercrack', core, seg=14, rows=7)
+    for s in (1, -1):       # ribs, shoulder blades, chest
+        for i in range(4):
+            a = .5 + .0 * i
+            z = .80 + .065 * i
+            m.tube([v3(-.02 + .055 * i + .150 * math.sin(b - .9), s * .152 * math.cos(b - .9) * (1 + .05 * i), z - .05 * math.sin(b)) for b in np.linspace(0, 1.9, 6)], [.012, .017, .018, .017, .014, .010], 'charred', core, seg=7)
+        m.ball((.165, s * .080, 1.01), (.070, .085, .062), 'charred', core)
+        m.ball((-.03, s * .115, 1.04), (.075, .070, .090), 'charred', core)
     for i, (x, z) in enumerate(((-.27, .70), (-.225, .80), (-.17, .90), (-.115, 1.0), (-.045, 1.10), (.05, 1.19))):
         d = unit(v3(-.7, 0, .55))
         q = v3(x, 0, z) + v3(.035, 0, -.02)
         m.tube([q, q + d * .05, q + d * .10 + v3(-.015, 0, 0)], [.034, .020, .003], 'horn', core, seg=8)
     # Head: wide skull, heavy brow, muzzle
     h = P['head']
-    m.ball(h + v3(.075, 0, .085), (.165, .165, .145), 'impskin', 'head', seg=20, rows=12)
-    m.ball(h + v3(.175, 0, .035), (.105, .118, .070), 'impskin', 'head', seg=16, rows=8)
+    m.ball(h + v3(.075, 0, .085), (.165, .165, .145), 'charred', 'head', seg=20, rows=12)
+    m.ball(h + v3(.175, 0, .035), (.105, .118, .070), 'charred', 'head', seg=16, rows=8)
     m.ball(h + v3(.272, 0, .068), (.026, .042, .024), 'horn', 'head', seg=10, rows=6)
-    m.tube([h + v3(.13, .145, .10), h + v3(.205, .085, .125), h + v3(.232, 0, .098), h + v3(.205, -.085, .125), h + v3(.13, -.145, .10)], [.022, .034, .030, .034, .022], 'impskin', 'head', seg=10)
-    m.ball(h + v3(.155, 0, -.045), (.112, .108, .036), 'impskin', 'jaw', seg=16, rows=6)
+    m.tube([h + v3(.13, .145, .10), h + v3(.205, .085, .125), h + v3(.232, 0, .098), h + v3(.205, -.085, .125), h + v3(.13, -.145, .10)], [.022, .034, .030, .034, .022], 'charred', 'head', seg=10)
+    m.ball(h + v3(.155, 0, -.045), (.112, .108, .036), 'charred', 'jaw', seg=16, rows=6)
     m.ball(h + v3(.17, 0, -.012), (.098, .098, .024), 'mortar', 'head', seg=14, rows=5)
     for i in range(9):
         a = math.radians(-76 + 19 * i)
@@ -88,38 +95,43 @@ def build():
         c = h + v3(.02 - .10 * t, .150 + .16 * t, .085 + .08 * t)
         w = .055 * math.sin(math.pi * (.22 + .78 * t)) + .002
         g.append([c + v3(0, .012 * abs(k) , k * w) for k in (-1, -.5, 0, .5, 1)])
-    m.shell(g, .010, 'impskin', 'head')
+    m.shell(g, .010, 'charred', 'head')
     # Arm with long claws
     U, F, H = P['uparm.L'], P['forearm.L'], P['hand.L']
     aw = near(('chest', 'chest', U), ('uparm.L', 'uparm.L', F), ('forearm.L', 'forearm.L', H), ('hand.L', 'hand.L', H + v3(.08, 0, -.05)))
-    m.tube([U + v3(-.01, -.05, 0), U + v3(0, .02, -.02), (U + F) / 2 + v3(-.01, .01, 0), F, (F + H) / 2 + v3(0, .01, -.005), H], [.086, .092, .072, .054, .064, .040], 'impskin', aw, seg=12)
-    m.ball(H + v3(.03, 0, -.03), (.050, .046, .040), 'impskin', 'hand.L', seg=10, rows=6)
+    m.ball(U + v3(0, .025, -.005), (.078, .062, .080), 'charred', aw)
+    m.ball((U + F) / 2 + v3(.035, .01, 0), (.042, .044, .070), 'charred', aw)
+    m.ball(F * .7 + H * .3 + v3(.0, .025, .0), (.052, .040, .048), 'charred', aw)
+    m.tube([U + v3(-.01, -.05, 0), U + v3(0, .02, -.02), (U + F) / 2 + v3(-.01, .01, 0), F, (F + H) / 2 + v3(0, .01, -.005), H], [.080, .078, .054, .042, .050, .032], 'charred', aw, seg=12)
+    m.ball(H + v3(.03, 0, -.03), (.050, .046, .040), 'charred', 'hand.L', seg=10, rows=6)
     for k in (-1, 0, 1):
         q = H + v3(.055, .032 * k, -.045)
         d = unit(v3(.8, .25 * k, -.55))
-        m.tube([q, q + d * .05, q + d * .085 + v3(0, 0, -.018)], [.018, .016, .013], 'impskin', 'hand.L', seg=7)
+        m.tube([q, q + d * .05, q + d * .085 + v3(0, 0, -.018)], [.018, .016, .013], 'charred', 'hand.L', seg=7)
         e = q + d * .09 + v3(0, 0, -.02)
         m.tube([e, e + v3(.035, .006 * k, -.035), e + v3(.040, .006 * k, -.080)], [.015, .010, .002], 'horn', 'hand.L', seg=7)
     m.tube([F + v3(-.02, .02, 0), F + v3(-.085, .035, .02)], [.024, .003], 'horn', {'uparm.L': .5, 'forearm.L': .5}, seg=7)
     # Digitigrade leg
     T, K, A = P['thigh.L'], P['shin.L'], P['foot.L']
     lw = near(('hips', 'hips', T), ('thigh.L', 'thigh.L', K), ('shin.L', 'shin.L', A), ('foot.L', 'foot.L', A + v3(.04, 0, -.15)))
-    m.tube([T + v3(-.01, -.04, .03), T + v3(.03, .015, -.06), K, (K + A) / 2, A, A + v3(.05, 0, -.13)], [.120, .118, .078, .058, .044, .044], 'impskin', lw, seg=12)
-    m.ball(A + v3(.085, 0, -.160), (.070, .052, .036), 'impskin', 'foot.L', seg=10, rows=6)
+    m.ball(T + v3(.045, .03, -.09), (.080, .070, .110), 'charred', lw)
+    m.ball((K + A) / 2 + v3(-.035, 0, .035), (.040, .042, .065), 'charred', lw)
+    m.tube([T + v3(-.01, -.04, .03), T + v3(.03, .015, -.06), K, (K + A) / 2, A, A + v3(.05, 0, -.13)], [.115, .100, .062, .044, .036, .038], 'charred', lw, seg=12)
+    m.ball(A + v3(.085, 0, -.160), (.070, .052, .036), 'charred', 'foot.L', seg=10, rows=6)
     for k in (-1, 0, 1):
         q = A + v3(.125, .034 * k, -.160)
         m.tube([q, q + v3(.050, .014 * k, .002), q + v3(.095, .020 * k, -.026)], [.024, .018, .003], 'horn', 'foot.L', seg=7)
     # Wing: arm bones plus a scalloped membrane
     S, E = P['wing1.L'], P['wing2.L']
     ww = near(('chest', 'chest', S), ('wing1.L', 'wing1.L', E), ('wing2.L', 'wing2.L', E + v3(-.45, .45, -.12)), power=4)
-    m.tube([S + v3(.02, -.03, -.05), (S + E) / 2 + v3(-.01, -.02, .02), E], [.044, .032, .028], 'impskin', ww, seg=10)
+    m.tube([S + v3(.02, -.03, -.05), (S + E) / 2 + v3(-.01, -.02, .02), E], [.044, .032, .028], 'charred', ww, seg=10)
     m.tube([E, E + v3(.06, .02, .085)], [.022, .003], 'horn', 'wing2.L', seg=7)
     tips = [E + v3(-.28, .62, .10), E + v3(-.52, .50, -.22), E + v3(-.56, .22, -.52), E + v3(-.40, -.06, -.70)]
     fingers = []
     for tip in tips:
         mid = (E + tip) / 2 + unit(v3(-.3, .2, 1)) * .07
         c = [E, (E + mid) / 2 + v3(0, 0, .02), mid, (mid + tip) / 2 + v3(0, 0, .015), tip]
-        m.tube(c, [.024, .019, .015, .011, .003], 'impskin', ww, seg=7)
+        m.tube(c, [.024, .019, .015, .011, .003], 'charred', ww, seg=7)
         fingers.append(c)
     base = [S + v3(-.02, -.02, -.02), S + v3(-.08, -.02, -.11), S + v3(-.14, -.03, -.20), S + v3(-.18, -.04, -.29), S + v3(-.20, -.05, -.38)]
     lead = [E, (S * .25 + E * .75), (S + E) / 2, (S * .75 + E * .25), S]
@@ -141,17 +153,17 @@ def build():
                 q = q + (E - q) * (.20 * pull * t * t) + v3(0, 0, -.035 * pull * t)
                 row.append(q)
             g.append(row)
-        m.shell(g, .008, 'membrane', ww)
+        m.shell(g, .008, 'wing', ww)
     g = [[E * (1 - u) + S * u * 1.0 for u in np.linspace(0, 1, 6)],
          [(E * .7 + base[2] * .3) * (1 - u) + (S * .6 + base[1] * .4) * u for u in np.linspace(0, 1, 6)],
          [(E * .4 + base[3] * .6) * (1 - u) + base[2] * u for u in np.linspace(0, 1, 6)],
          [base[4] * (1 - u) + base[4] * u + v3(0, -.004 * u, .004 * u) for u in np.linspace(0, 1, 6)]]
-    m.shell(g, .008, 'membrane', ww)
+    m.shell(g, .008, 'wing', ww)
     m.mirror(a0, f0)
     # Tail with spade
     tw = near(('hips', 'hips', P['tail1']), ('tail1', 'tail1', P['tail2']), ('tail2', 'tail2', P['tail3']), ('tail3', 'tail3', P['tail4']), ('tail4', 'tail4', P['tail4'] + v3(-.15, 0, .12)))
     m.tube([P['hips'] + v3(-.04, 0, -.01), P['tail1'], (P['tail1'] + P['tail2']) / 2, P['tail2'], P['tail3'], P['tail4'], P['tail4'] + v3(-.10, 0, .07)],
-           [.075, .062, .050, .040, .031, .024, .018], 'impskin', tw, seg=10)
+           [.075, .062, .050, .040, .031, .024, .018], 'charred', tw, seg=10)
     q, d = P['tail4'] + v3(-.09, 0, .065), unit(v3(-.75, 0, .6))
     n = v3(0, 1, 0)
     V = [q, q + d * .05 + n * .085 - d * .035, q + d * .12 + n * .055, q + d * .22, q + d * .12 - n * .055, q + d * .05 - n * .085 - d * .035]
@@ -159,6 +171,12 @@ def build():
     V += [q + d * .07 + up * .026, q + d * .07 - up * .026]
     F = [[i, (i + 1) % 6, 6] for i in range(6)] + [[(i + 1) % 6, i, 7] for i in range(6)]
     m.add(V, F, 'redcloth', 'tail4', smooth=False)
+    m.fuse('charred', 8200, voxel=.0115, soften=3, relief=.011, scale=11)
+    def soot(v):
+        out = max(smoothstep(.24, .42, abs(v[1])) if v[0] > -.05 and v[2] < 1.0 else 0, 1 - smoothstep(.10, .48, v[2]))
+        wing = smoothstep(.25, .75, abs(v[1])) * .75 if v[0] < -.2 and v[2] > .7 else 0
+        return max(out * .95, wing, smoothstep(.3, .75, -v[0]) * .9 if abs(v[1]) < .12 else 0)
+    m.soot = soot
     return m
 
 

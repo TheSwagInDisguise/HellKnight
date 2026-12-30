@@ -45,6 +45,74 @@ class Mesh:
         self.V, self.F, self.M, self.W, self.S = [], [], [], [], []
         self.mats = []
         self.rng = random.Random(seed)
+        self.soot = None        # v -> 0..1: where a creature is burnt or stained dark
+
+    def fuse(self, mat, budget, voxel=.016, soften=6, relief=.008, scale=9.0):
+        """Welds every part of one material into a single continuous skin with sinew relief, so limbs grow out of the body
+        instead of poking into it. Bone weights are carried over from the parts."""
+        ob, used, keep, mi = self._lift(mat)
+        r = ob.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = voxel
+        s = ob.modifiers.new('s', 'SMOOTH'); s.factor = .5; s.iterations = soften
+        tex = bpy.data.textures.new('sinew', 'MUSGRAVE'); tex.noise_scale = 1 / scale; tex.musgrave_type = 'RIDGED_MULTIFRACTAL'
+        d = ob.modifiers.new('d', 'DISPLACE'); d.texture = tex; d.strength = relief; d.mid_level = .5; d.texture_coords = 'LOCAL'
+        s = ob.modifiers.new('s2', 'SMOOTH'); s.factor = .4; s.iterations = 1
+        dg = bpy.context.evaluated_depsgraph_get()
+        n = sum(len(p.vertices) - 2 for p in ob.evaluated_get(dg).data.polygons)
+        c = ob.modifiers.new('c', 'DECIMATE'); c.ratio = min(1, budget / max(1, n)); c.use_symmetry = False
+        out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        P = [np.array(v.co) for v in out.vertices]
+        F = [list(p.vertices) for p in out.polygons]
+        self._land(ob, P, F, used, keep, mi)
+
+    def thin(self, mats, ratio):
+        """Fewer triangles for small hard parts that nobody sees up close."""
+        for mat in mats:
+            ob, used, keep, mi = self._lift(mat)
+            ob.modifiers.new('c', 'DECIMATE').ratio = ratio
+            out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+            self._land(ob, [np.array(v.co) for v in out.vertices], [list(p.vertices) for p in out.polygons], used, keep, mi)
+
+    def _lift(self, mat):
+        mi = self.mats.index(mat)
+        keep = [i for i, k in enumerate(self.M) if k != mi]
+        faces = [self.F[i] for i, k in enumerate(self.M) if k == mi]
+        used = sorted({v for f in faces for v in f})
+        at = {v: i for i, v in enumerate(used)}
+        me = bpy.data.meshes.new('fuse')
+        me.from_pydata([tuple(self.V[v]) for v in used], [], [[at[v] for v in f] for f in faces])
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        ob = bpy.data.objects.new('fuse', me)
+        bpy.context.collection.objects.link(ob)
+        return ob, used, keep, mi
+
+    def _land(self, ob, P, F, used, keep, mi):
+        from mathutils.kdtree import KDTree
+        kd = KDTree(len(used))
+        for i, v in enumerate(used):
+            kd.insert(tuple(self.V[v]), i)
+        kd.balance()
+        W = []
+        for p in P:
+            w = {}
+            for _, i, dist in kd.find_n(tuple(p), 6):
+                for b, x in self.W[used[i]].items():
+                    w[b] = w.get(b, 0) + x / (dist + .01) ** 2
+            t = sum(w.values())
+            w = {b: x / t for b, x in w.items() if x / t > .04}
+            t = sum(w.values())
+            W.append({b: x / t for b, x in w.items()})
+        self.F, self.M, self.S = [self.F[i] for i in keep], [self.M[i] for i in keep], [self.S[i] for i in keep]
+        base = len(self.V)
+        self.V += P; self.W += W
+        for f in F:
+            self.F.append([base + i for i in f]); self.M.append(mi); self.S.append(True)
+        bpy.data.objects.remove(ob)
+        # drop the vertices nothing uses any more
+        live = sorted({v for f in self.F for v in f})
+        at = {v: i for i, v in enumerate(live)}
+        self.V, self.W = [self.V[v] for v in live], [self.W[v] for v in live]
+        self.F = [[at[v] for v in f] for f in self.F]
 
     def add(self, verts, faces, mat, w=None, smooth=True):
         base = len(self.V)
@@ -257,6 +325,11 @@ class Mesh:
             me.materials.append(get_surface(m))
         me.polygons.foreach_set('material_index', self.M)
         me.polygons.foreach_set('use_smooth', self.S)
+        if self.soot:
+            at = me.attributes.new('soot', 'FLOAT', 'POINT')
+            at.data.foreach_set('value', [float(self.soot(v)) for v in self.V])
+            at = me.attributes.new('form', 'FLOAT', 'POINT')
+            at.data.foreach_set('value', [1.0] * len(self.V))
         me.validate()
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)
@@ -295,6 +368,13 @@ def lin(h):
 # name: (dark, light, rough lo/hi, metal, noise scale, bump, worn-edge colour or None, edge metal, cracks, glow)
 SURF = {
     # characters
+    'ashhide':  dict(a=0x4a3e40, b=0x9c8680, r=(.5, .78), m=0, n=7, bump=.9, edge=0xa98a80, em=0, wear=.6, dirt=1.0),
+    'mane':     dict(a=0x1c161a, b=0x453a42, r=(.85, .98), m=0, n=44, bump=1, edge=0x5a4a50, em=0, wear=.5, dirt=.7),
+    'hexcloth': dict(a=0x261f30, b=0x574868, r=(.7, .92), m=0, n=30, bump=.6, edge=0x9a84ae, em=0, wear=.55, dirt=.9),
+    'hexlining': dict(a=0x47195c, b=0x8a36a4, r=(.7, .9), m=0, n=30, bump=.5, edge=0x9050a8, em=0, wear=.5, dirt=.8),
+    'charred':  dict(a=0x481510, b=0x9e321e, r=(.42, .7), m=0, n=10, bump=.9, edge=0xd86a3c, em=0, wear=.6, dirt=1.0),
+    'embercrack': dict(a=0x1a0806, b=0x3a130c, r=(.5, .75), m=0, n=9, bump=1, edge=0x8a3c22, em=0, wear=.4, dirt=.6, glow=0xff5a12, gs=1, molten=9, vein=.06, fill=.3),
+    'wing':     dict(a=0x4c0e0c, b=0xa32618, r=(.5, .75), m=0, n=8, bump=.8, edge=0xb8482c, em=0, wear=.6, dirt=.7),
     'enamel':   dict(a=0x8f8268, b=0xd8cdb2, r=(.38, .62), m=.35, n=9, bump=.25, edge=0xf6efdc, em=.8, wear=.7, dirt=.8),
     'steel':    dict(a=0x3d3b3c, b=0x6d6a68, r=(.28, .5), m=1, n=14, bump=.2, edge=0xcac6bd, em=1, wear=.9, dirt=.8),
     'darksteel': dict(a=0x1d1b1d, b=0x38343a, r=(.34, .56), m=.9, n=12, bump=.25, edge=0x8b8580, em=1, wear=.7, dirt=.7),
@@ -456,6 +536,15 @@ def get_surface(name):
         col = N.mix(e, col, lin(d['edge']))
         metal = N.mixf(e, metal, float(d['em']))
         rough = N.mixf(e, rough, .34 if d['em'] else .6)
+    # Creatures only (the attributes read 0 elsewhere): burnt extremities, light from above settled into the paint.
+    soot = N('ShaderNodeAttribute', attribute_name='soot').outputs['Fac']
+    form = N('ShaderNodeAttribute', attribute_name='form').outputs['Fac']
+    if 'glow' not in d or d.get('molten'):
+        nz = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeNewGeometry').outputs['Normal']}).outputs[2]
+        under = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(nz, -.9, .5)), form)
+        col = N.mix(N.math('MULTIPLY', under, .4), col, N.mix(.75, col, lin(0x0a0509)))
+        s2 = N.math('MULTIPLY', N.ramp(N.math('ADD', soot, N.math('MULTIPLY', N.math('SUBTRACT', mid, .5), .9)), .1, .9), form)
+        col = N.mix(s2, col, N.mix(.72, col, lin(0x0d0a0a)))
     glow = None
     if 'glow' in d:
         g = 1.0
@@ -468,9 +557,11 @@ def get_surface(name):
             glow = N.mix(g, (0, 0, 0, 1), hot)
         else:
             glow = N.mix(1.0, (0, 0, 0, 1), lin(d['glow']))
-            if name == 'soulfire':      # brighter wisps over a dimmer body, so the tinted fire still has shape
-                f = N('ShaderNodeTexNoise', {'Vector': co, 'Scale': 6.5, 'Detail': 3.0}).outputs[0]
-                glow = N.mix(N.ramp(f, .36, .66), (.10, .10, .10, 1), (1, 1, 1, 1))
+            if name == 'soulfire':      # hot at the skull, dying down along the licks; the paint is what the game tints
+                st = N('ShaderNodeMapping', {0: co, 3: (9.0, 9.0, 2.6)}).outputs[0]
+                f = N('ShaderNodeTexNoise', {'Vector': st, 'Scale': 1.0, 'Detail': 4.0, 'Distortion': 1.2}).outputs[0]
+                hot = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, soot), N.mixf(N.ramp(f, .34, .64), .22, 1.0))
+                glow = N.mix(hot, (.012, .012, .012, 1), (.80, .80, .80, 1))
             if name == 'flame':
                 z = N('ShaderNodeSeparateXYZ', {0: N('ShaderNodeTexCoord').outputs['Generated']}).outputs[2]
                 glow = N.mix(N.ramp(z, .05, .8), lin(0xff6c12), lin(0xd83404))

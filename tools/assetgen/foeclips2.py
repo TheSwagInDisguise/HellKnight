@@ -220,3 +220,24 @@ EYE = {
     'death': (.75, False, [(0, ek(1.2, hips=(-20, 0, 0), **SPREAD)), (.20, ek(1.2, off=(0, 0, .06), hips=(-30, 30, 0), **SPREAD)), (.60, ek(.1, off=(.04, 0, -.80), hips=(50, 90, 30), _lin=1)), (.75, ek(-.1, off=(.04, 0, -.82), hips=(54, 94, 30)))]),
 }
 # Halo steps an eighth of a turn per loop, and the eight eyes make that seamless.
+
+
+# ---------------------------------------------------------------- Bone Seal
+
+to = {'off': (0, 0, 0), 'hips': (0, 0, 0), 'head': (0, 0, 0), 'jaw': (6, 0, 0), 'b.mid': (0, 0, 0), 'b.core': (0, 0, 0), 'b.ring': (0, 0, 0)}
+
+
+def to_idle(t):
+    a = TAU * t
+    p = base(to)
+    p['b.ring'] = A(4 * S(a), 360 * t, 4 * C(a)); p['b.core'] = A(8 * S(a), -360 * t, 8 * C(a))
+    p['head'] = A(5 * S(2 * a), 16 * S(a), 0); p['jaw'] = A(10 + 9 * S(3 * a), 0, 0)
+    return p
+
+
+TOTEM = {
+    'idle': (6.0, True, to_idle),
+    'hurt': (.20, False, [(0, dict(to, **{'b.mid': (-5, 0, 4)}, head=(-14, 10, 0), jaw=(30, 0, 0))), (.20, dict(to))]),
+    'death': (.55, False, [(0, dict(to, jaw=(40, 0, 0), head=(-20, 0, 0))), (.22, dict(off=(0, 0, -.10), head=(30, 20, 20), **{'b.mid': (14, 0, 8), 'b.ring': (30, 60, 20)})),
+                           (.55, dict(off=(0, 0, -.42), head=(70, 40, 40), _lin=1, **{'b.mid': (58, 0, 26), 'b.ring': (74, 120, 30), 'b.core': (40, 0, 0)}))]),
+}

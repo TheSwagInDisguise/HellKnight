@@ -235,7 +235,7 @@ for _n, (_b, _f) in {**foes.MODELS, **bosses.MODELS}.items():
     if _n not in SETS:
         SETS[_n] = (_b, getattr(foeclips, _n.upper()), foeclips.pose)
 
-for _n, _c in (('hound', 'HOUND'), ('ashmaw', 'HOUND'), ('slagcaster', 'SLAG'), ('crawler', 'CRAWL'), ('warden', 'WARDEN'), ('morrow', 'WARDEN'), ('stalker', 'STALK'), ('gloomeye', 'EYE'), ('nhal', 'EYE')):
+for _n, _c in (('hound', 'HOUND'), ('ashmaw', 'HOUND'), ('slagcaster', 'SLAG'), ('crawler', 'CRAWL'), ('warden', 'WARDEN'), ('morrow', 'WARDEN'), ('stalker', 'STALK'), ('gloomeye', 'EYE'), ('nhal', 'EYE'), ('totem', 'TOTEM')):
     SETS[_n] = (foes2.MODELS[_n][0], getattr(foeclips2, _c), foeclips.pose)
 
 

@@ -1,6 +1,6 @@
 """Small finishing steps for flat art: python finish.py
-Fades the cut edges of the portraits (run on fresh patrons.py output), and lifts each knight's glow map out of
-its model as a grey mask so the weapon versions can burn in their own colours."""
+Fades the cut edges of the portraits (run on fresh patrons.py output), and lifts the glow map out of each
+model the game recolours (knights, wisp, seal) as a grey mask."""
 import io, sys, zipfile, os
 import numpy as np
 from PIL import Image
@@ -12,7 +12,7 @@ for src in sys.argv[1:]:
     ease = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
     im[..., 3] *= ease(x / .16) * ease((1 - x) / .16) * ease((1 - y) / .20)[:, None]
     Image.fromarray(im.astype('uint8')).save(f'{root}/Sprites/face_{os.path.basename(src)}', optimize=True)
-for n in ('knight', 'knight_pike', 'knight_fists'):
+for n in ('knight', 'knight_pike', 'knight_fists', 'wisp', 'totem'):
     z = zipfile.ZipFile(f'{root}/Models3D/{n}.usdz')
     g = np.asarray(Image.open(io.BytesIO(z.read([f for f in z.namelist() if f.endswith('_glow.jpg')][0]))).convert('RGB')).astype(float).max(2)
     print(n, g.max(), g.shape)

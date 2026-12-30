@@ -405,5 +405,61 @@ def eye(big=False):
     return m
 
 
-MODELS = {'hound': (HOUND, hound), 'slagcaster': (SLAG, slagcaster), 'crawler': (CRAWL, crawler), 'warden': (WARDEN, warden), 'stalker': (STALK, stalker), 'gloomeye': (EYE, eye),
+# ---------------------------------------------------------------- Bone Seal: a cairn of the dead that keeps calling more
+
+TOTEM = {'hips': (None, (0, 0, .30)), 'mid': ('hips', (0, 0, .62)), 'core': ('mid', (0, 0, 1.12)), 'ring': ('mid', (0, 0, 1.12)), 'head': ('mid', (0, 0, 1.52)), 'jaw': ('head', (.06, 0, 1.56))}
+
+
+def totem():
+    f = Foe(TOTEM, 61); m = f.m; r = m.rng
+    # Footing of broken slabs, stakes and skulls
+    for k in range(9):
+        a = k * math.tau / 9 + .2
+        c = v3(math.cos(a), math.sin(a), 0) * r.uniform(.30, .44)
+        h = r.uniform(.10, .26)
+        m.stone(c - v3(.13, .11, 0), c + v3(.13, .11, h), 'basalt', .025, .014, 'hips', cuts=0)
+    m.stone((-.27, -.27, .0), (.27, .27, .34), 'basaltlt', .05, .018, 'hips')
+    for k in range(5):
+        a = k * math.tau / 5 + .5
+        d = v3(math.cos(a), math.sin(a), 0)
+        m.tube([d * .30 + Z * .05, d * .42 + Z * .40, d * .40 + Z * r.uniform(.62, .86)], [.036, .028, .003], 'blackiron', 'hips', seg=7)
+    for a in (.25, 1.9, 3.6, 5.0):
+        f.skull(v3(math.cos(a), math.sin(a), 0) * .31 + Z * .39, .085, 'hips', 'soulhot')
+    # A trunk of long bones bound with iron
+    for k in range(10):
+        a = k * math.tau / 10
+        d = v3(math.cos(a), math.sin(a), 0); t = v3(-math.sin(a), math.cos(a), 0)
+        f.bone(d * .17 + Z * .30, d * .135 + t * .06 + Z * .96, .026, 'mid', seg=7, knob=1.6)
+    for z, q in ((.46, .185), (.84, .172)):
+        m.ring_cord([v3(q * math.cos(a), q * math.sin(a), z) for a in np.linspace(0, math.tau, 18, endpoint=False)], .024, 'blackiron', 'mid', seg=7)
+    # Ribs closing over the captive soul
+    for k in range(8):
+        a = k * math.tau / 8 + .2
+        d = v3(math.cos(a), math.sin(a), 0)
+        m.tube([d * .12 + Z * .90, d * .25 + Z * 1.00, d * .29 + Z * 1.14, d * .22 + Z * 1.32, d * .09 + Z * 1.47], [.030, .030, .027, .022, .014], 'oldbone', 'mid', seg=8)
+    m.ball((0, 0, 1.13), (.135, .135, .165), 'soulfire', 'core', seg=14, rows=9)
+    for k in range(5):
+        a = k * math.tau / 5
+        q = v3(.08 * math.cos(a), .08 * math.sin(a), 1.20)
+        m.tube([q, q + v3(.03 * math.cos(a), .03 * math.sin(a), .10), q + v3(0, 0, .22)], [.045, .030, .003], 'soulfire', 'core', seg=7)
+    # The horned head that does the calling
+    f.skull((.03, 0, 1.63), .175, 'head', 'soulhot', 'jaw')
+    for s in (1, -1):
+        m.tube([(.0, s * .10, 1.73), (-.02, s * .24, 1.80), (.01, s * .36, 1.93), (.10, s * .38, 2.09), (.18, s * .33, 2.20)], [.058, .052, .040, .025, .003], 'horn', 'head', seg=10)
+    for k in range(7):
+        a = math.radians(70 + 220 * k / 6)
+        q = v3(-.01 + .12 * math.cos(a), .12 * math.sin(a), 1.74)
+        m.tube([q, q + v3(.05 * math.cos(a), .05 * math.sin(a), .14 + .05 * (k % 2))], [.022, .003], 'blackiron', 'head', seg=6)
+    # Chains and charms circling it
+    f.chain([v3(.42 * math.cos(a), .42 * math.sin(a), 1.10 + .05 * math.sin(3 * a)) for a in np.linspace(0, math.tau * .97, 34)], .034, 'iron', 'ring')
+    for a in (.6, 2.7, 4.8):
+        f.skull(v3(.42 * math.cos(a), .42 * math.sin(a), .98), .055, 'ring', 'soulhot')
+    g = [[v3(.20 + .03 * t, u * (.075 - .02 * t), .82 - .42 * t + (.03 * (-1) ** j if t == 1 else 0)) for j, u in enumerate(np.linspace(-1, 1, 7))] for t in np.linspace(0, 1, 6)]
+    m.shell(g, .010, 'redcloth', 'mid')
+    m.soot = lambda v: .8 * (1 - smoothstep(0, .5, v[2])) if v[2] < .9 else 0
+    m.thin(('iron', 'basalt', 'blackiron'), .5)
+    return m
+
+
+MODELS = {'totem': (TOTEM, totem), 'hound': (HOUND, hound), 'slagcaster': (SLAG, slagcaster), 'crawler': (CRAWL, crawler), 'warden': (WARDEN, warden), 'stalker': (STALK, stalker), 'gloomeye': (EYE, eye),
           'ashmaw': (HOUND, lambda: hound(True)), 'morrow': (WARDEN, lambda: warden(True)), 'nhal': (EYE, lambda: eye(True))}

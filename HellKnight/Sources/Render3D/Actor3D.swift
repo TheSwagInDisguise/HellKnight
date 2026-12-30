@@ -283,8 +283,9 @@ final class Actor3D {
                 p.emissiveIntensity *= 1 + 1.2 * Float(k)
                 return p
             }
-            p.emissiveColor = .init(color: c)
-            p.emissiveIntensity = Float(f) / 8 * 0.10
+            // The colour is added on top of the texture, so a dim one lights the body up without wiping out its detail.
+            // Its strength has to be in the colour: a low emissiveIntensity still came out solid white.
+            p.emissiveColor.color = Paint.mix(.black, c, 0.42 * CGFloat(f) / 8)
             return p
         }
     }

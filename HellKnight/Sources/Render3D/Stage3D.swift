@@ -98,8 +98,9 @@ final class Stage3D {
         // How often RealityKit really draws, measured over its first two busy seconds.
         beat = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] ev in
             guard let s = self else { return }
-            if ev.deltaTime < 0.1 { s.calmFrames += 1 }
-            guard s.beats >= 0 else { return }
+            s.calmFrames = ev.deltaTime < 0.1 ? s.calmFrames + 1 : 0
+            // A stall while a chamber loads says nothing about the pace the phone can keep.
+            guard s.beats >= 0, ev.deltaTime < 0.1 else { return }
             s.beats += 1
             s.beatTime += ev.deltaTime
             guard s.beatTime >= 2 else { return }
@@ -115,7 +116,8 @@ final class Stage3D {
 
     /// A new chamber's meshes and shaders reach the graphics chip a little after they are made. The screen stays dark
     /// until a few frames in a row have gone by without a stall, or until `resetAt` is too long ago to wait any more.
-    private var calmFrames = 0, resetAt = 0.0
+    private var calmFrames = 0
+    private(set) var resetAt = 0.0
     var isDrawn: Bool { (chunks.isEmpty && calmFrames >= 6) || CACurrentMediaTime() - resetAt > 3 }
 
     // MARK: Room lifecycle

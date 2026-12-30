@@ -788,6 +788,7 @@ extension GameScene {
     func championDefeated(_ c: Champion) {
         let souls = 8 + 5 * c.realm
         runData.souls += souls
+        Feats.add("champions")
         hud.banner("\(c.shortName) Falls", "+\(souls) souls", color: UIColor(hex: 0xffd090))
         sfx(.explode, 0.8)
         sfx(.roar, 0.5)

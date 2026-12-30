@@ -31,6 +31,10 @@ extension GameScene {
         roomCleared = false
         doorsOpen = false
         spikeClock = 0
+        roomHits = 0
+        abortSpawns = false
+        Fate.begin(runData)
+        Meta.shared.save()
 
         guide?.removeFromParent()
         guide = nil
@@ -44,20 +48,22 @@ extension GameScene {
         let type = runData.roomType
         let template: [String]
         switch type {
-        case .combat: template = Layouts.combat.randomElement() ?? Layouts.combat[0]
-        case .boss: template = Layouts.boss.randomElement() ?? Layouts.boss[0]
+        case .combat: template = Layouts.combat.randomElement(using: &Fate.dice) ?? Layouts.combat[0]
+        case .boss: template = Layouts.boss.randomElement(using: &Fate.dice) ?? Layouts.boss[0]
         case .shop: template = Layouts.shop
         case .rest: template = Layouts.rest
         case .altar: template = Layouts.altar
         }
         // The slice shot always uses the same hall, so 2D and 3D can be compared side by side.
         let slice = shot == "slice"
-        room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && chance(0.5))
+        room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && Fate.chance(0.5))
         resetLights()
         waves = type == .combat && shot == nil ? generateWaves() : []
         var foes = Set<EnemyKind>()
         for w in waves { foes.formUnion(w) }
         if type == .boss { foes = [.boss, .imp, .wisp] }
+        task = pickTask()
+        if task != .none { foes.formUnion([.totem, .imp, .archer, .wisp, .crawler, .stalker]) }
         stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, foes: foes)
         drawRoom(pal)
         stage?.buildFloor(room, hash: cellHash)
@@ -107,8 +113,12 @@ extension GameScene {
                 hud.banner("Champion's Ground", "Something strong is waiting here", color: UIColor(hex: 0xff5030))
             } else if runData.isEliteRoom {
                 hud.banner("Elite Chamber", "Survive to claim a Relic", color: Reward.elite.color)
+            } else if task == .hold {
+                hud.banner("Hold Out", "Live until they stop coming", color: pal.accent.scaled(1.2))
+            } else if task == .seals {
+                hud.banner("Bone Seals", "Break all three to end the summoning", color: pal.accent.scaled(1.2))
             } else if runData.room == 0 {
-                hud.banner(pal.name, "Depth \(runData.depth + 1) of \(RunState.finalDepth + 1)", color: pal.accent.scaled(1.2))
+                hud.banner(pal.name, (runData.lap > 0 ? "Descent \(runData.lap + 1) · " : "") + "Depth \(runData.depth + 1) of \(RunState.finalDepth + 1)", color: pal.accent.scaled(1.2))
             }
         case .shop:
             makeShop()
@@ -161,7 +171,7 @@ extension GameScene {
         case .altar: label = "Cursed Altar"
         case .combat: label = runData.isEliteRoom ? "Elite Chamber" : runData.isChampionRoom ? "Champion's Ground" : "Chamber \(runData.room + 1)"
         }
-        setKerned(hud.roomLabel, "\(pal.name) · \(label)".uppercased(), kern: 2.5)
+        setKerned(hud.roomLabel, ((runData.daily > 0 ? "Daily · " : "") + (runData.lap > 0 ? "\(runData.lap + 1) · " : "") + "\(pal.name) · \(label)").uppercased(), kern: 2.5)
     }
 
     private func block(_ r: CGRect, _ col: UIColor, _ z: CGFloat) {
@@ -366,7 +376,7 @@ extension GameScene {
         let slots = room.doorSlots
         if type == .boss {
             if runData.depth < RunState.finalDepth {
-                rewards = [.boon(Patron.allCases.randomElement() ?? .pyre)]
+                rewards = [.boon(Patron.allCases.randomElement(using: &Fate.dice) ?? .pyre)]
                 labels = ["Descend"]
             }
         } else if runData.room + 1 == 3 {
@@ -376,7 +386,7 @@ extension GameScene {
             rewards = [.boss]
             labels = [Reward.boss.title]
         } else {
-            let k = slots.count >= 3 && chance(0.5) ? 3 : 2
+            let k = slots.count >= 3 && Fate.chance(0.5) ? 3 : 2
             rewards = rollDoorRewards(min(k, max(1, slots.count)))
             labels = rewards.map { $0.title }
         }
@@ -570,7 +580,7 @@ extension GameScene {
     }
 
     func rollDoorRewards(_ n: Int) -> [Reward] {
-        let pats = Patron.allCases.shuffled()
+        let pats = Patron.allCases.shuffled(using: &Fate.dice)
         var pool: [(Reward, CGFloat)] = [(.boon(pats[0]), 4), (.boon(pats[1]), 2.5), (.gold, 1.6), (.heart, 1.1),
                                           (.souls, 1.4), (.anvil, 1.1)]
         let wasSpecial = runData.roomType == .rest || runData.roomType == .altar
@@ -581,7 +591,7 @@ extension GameScene {
         var out: [Reward] = []
         while out.count < n && !pool.isEmpty {
             let total = pool.reduce(CGFloat(0)) { $0 + $1.1 }
-            var r = rnd(0, total)
+            var r = Fate.rnd(0, total)
             var idx = pool.count - 1
             for (i, e) in pool.enumerated() {
                 r -= e.1
@@ -644,12 +654,12 @@ extension GameScene {
         let d = runData.depth
         var items: [(Reward, Int)] = [(.heal, 40 + 10 * d)]
         var extra: [(Reward, Int)] = [
-            (.boon(Patron.allCases.randomElement() ?? .pyre), 110 + 25 * d),
+            (.boon(Patron.allCases.randomElement(using: &Fate.dice) ?? .pyre), 110 + 25 * d),
             (.heart, 90 + 20 * d),
             (.anvil, 120 + 20 * d),
             (.relic, 170 + 30 * d),
         ]
-        extra.shuffle()
+        extra.shuffle(using: &Fate.dice)
         items.append(contentsOf: extra.prefix(2))
         let c = CGPoint(x: room.bounds.midX, y: room.bounds.midY + 20)
         for (i, it) in items.enumerated() {
@@ -698,7 +708,7 @@ extension GameScene {
             var guardCount = 0
             while budget > 0 && guardCount < 50 {
                 guardCount += 1
-                let k = roster.randomElement() ?? .imp
+                let k = roster.randomElement(using: &Fate.dice) ?? .imp
                 if k.cost <= budget || wave.isEmpty {
                     wave.append(k)
                     budget -= k.cost
@@ -713,6 +723,7 @@ extension GameScene {
     func startFight() {
         combatStarted = true
         Audio.shared.set(intensity: 1)
+        startTask()
         startNextWave()
     }
 
@@ -768,7 +779,7 @@ extension GameScene {
 
     func finishSpawn(_ k: EnemyKind, at pos: CGPoint) {
         pendingSpawns = max(0, pendingSpawns - 1)
-        guard state != .dead else { return }
+        guard state != .dead, !abortSpawns else { return }
         let d = runData.depth
         let e: Enemy
         switch k {
@@ -785,6 +796,7 @@ extension GameScene {
         case .stalker: e = Stalker(depth: d)
         case .gloomeye: e = GloomEye(depth: d)
         case .champion: e = Champion(depth: d)
+        case .totem: e = Totem(depth: d)
         }
         e.maxHp *= runData.enemyHpMult
         e.dmgMult *= runData.enemyDmgMult
@@ -794,7 +806,7 @@ extension GameScene {
             b.enrageAt = 0.75
         }
         e.hp = e.maxHp
-        if !e.isLarge && (runData.isEliteRoom || chance(0.04 + 0.08 * CGFloat(d) + 0.02 * CGFloat(runData.room) + runData.eliteBonus)) {
+        if !e.isLarge && k != .totem && (runData.isEliteRoom || chance(0.04 + 0.08 * CGFloat(d) + 0.02 * CGFloat(runData.room) + runData.eliteBonus)) {
             e.makeElite()
         }
         e.position = room.resolve(pos, e.radius)
@@ -814,7 +826,7 @@ extension GameScene {
             sfx(.roar, 0.8)
             addShake(8)
             Haptics.heavy()
-        } else if k == .gloomeye || k == .slagcaster {
+        } else if k == .gloomeye || k == .slagcaster || k == .totem {
             e.light = makeLight(radius: 170, color: e.deathColor, alpha: 0.5)
         }
         flashLight(at: pos, radius: 260, color: Ink.blood, alpha: 0.8, duration: 0.5)
@@ -830,7 +842,7 @@ extension GameScene {
     }
 
     func checkRoomProgress() {
-        guard combatStarted, !roomCleared, pendingSpawns == 0, enemies.isEmpty else { return }
+        guard combatStarted, !roomCleared, pendingSpawns == 0, enemies.isEmpty, task != .hold else { return }
         if !waves.isEmpty {
             startNextWave()
         } else {
@@ -843,6 +855,7 @@ extension GameScene {
         Audio.shared.play(.realm(runData.depth))
         Audio.shared.set(intensity: 0)
         sfx(.clear, 0.6)
+        rewardFlawless()
         for pr in projectiles where pr.hostile { pr.dead = true }
         runData.souls += 1
         if runData.roomType == .boss {
@@ -883,6 +896,7 @@ extension GameScene {
         sfx(.roar, 0.7)
         addShake(14)
         hitstop = 0.35
+        Feats.add("boss\(min(runData.depth, 2))")
         Haptics.heavy()
         for i in 0..<4 {
             let m = SKNode()

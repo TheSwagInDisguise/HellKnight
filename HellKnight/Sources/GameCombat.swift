@@ -345,6 +345,10 @@ extension GameScene {
                 if chance(0.12 * m) { crit = true }
             }
         }
+        if slot == .attack && runData.hasRelic(.knell) {
+            strikes += 1
+            if strikes % 8 == 0 { crit = true }
+        }
         if sureCrit > 0 && (slot == .attack || slot == .special) {
             sureCrit = 0
             crit = true
@@ -414,7 +418,8 @@ extension GameScene {
         sfx(.death, 0.5)
         if rewards {
             runData.kills += 1
-            runData.souls += e.elite ? 3 : 1
+            runData.souls += (e.elite ? 3 : 1) + (runData.hasRelic(.soulUrn) ? 1 : 0)
+            Feats.add("kills")
             if !e.isLarge && chance(0.28) {
                 let c = Pickup(reward: nil, coinValue: Int.random(in: 3...8) + 2 * runData.depth)
                 c.position = e.position
@@ -432,10 +437,13 @@ extension GameScene {
         }
         if let b = e as? Boss, b === boss { bossDefeated() }
         if let c = e as? Champion { championDefeated(c) }
+        if e is Totem { sealBroken() }
         if let a = e.animator {
             e.sprite.removeAllActions()
             e.sprite.run(a.action("death", duration: e.isLarge ? 1.2 : 0.55))
             e.run(.sequence([.wait(forDuration: e.isLarge ? 1.6 : 0.6), .fadeOut(withDuration: 0.35), .removeFromParent()]))
+        } else if e is Totem && stage != nil {
+            e.run(.sequence([.wait(forDuration: 0.6), .fadeOut(withDuration: 0.3), .removeFromParent()]))
         } else {
             e.run(.sequence([.group([.fadeOut(withDuration: 0.25), .scale(to: 1.3, duration: 0.25)]), .removeFromParent()]))
         }
@@ -516,6 +524,11 @@ extension GameScene {
         if runData.hasRelic(.candle) && runData.hp <= runData.maxHp * 0.35 { dmg *= 0.75 }
         if runData.has(.glacialArmor) { dmg *= max(0.5, 1 - 0.1 * runData.pm(.glacialArmor)) }
         runData.hp -= dmg
+        roomHits += 1
+        if runData.hasRelic(.thorns) {
+            shockwave(at: p.position, radius: 130, color: Relic.thorns.color)
+            for e in enemies where e.canHit && e.position.distance(to: p.position) < 130 + e.radius { dealDamage(e, 40 * runData.damageMult, color: Relic.thorns.color) }
+        }
         p.invuln = 0.75
         p.flashHurt()
         damageNumber(dmg, at: p.position, height: 70, color: Ink.blood.scaled(1.4), crit: false)

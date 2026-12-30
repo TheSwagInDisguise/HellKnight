@@ -53,11 +53,11 @@ extension GameScene {
         for pa in Passive.allCases where pa.patron == pat {
             kinds.append(.passive(pa))
         }
-        kinds.shuffle()
+        kinds.shuffle(using: &Fate.dice)
         let count = runData.hasRelic(.die) ? 4 : 3
         kinds = Array(kinds.prefix(count))
         // Two patrons' joint boon takes the last place.
-        if let d = runData.duosOpen(with: pat).randomElement(), shot != nil || chance(0.4 + runData.luck) { kinds[kinds.count - 1] = .duo(d) }
+        if let d = runData.duosOpen(with: pat).randomElement(using: &Fate.dice), shot != nil || Fate.chance(0.4 + runData.luck) { kinds[kinds.count - 1] = .duo(d) }
         var cards: [ChoiceCard] = []
         for k in kinds {
             var boon = Boon(kind: k, rarity: Rarity.roll(luck: runData.luck))
@@ -100,6 +100,7 @@ extension GameScene {
         switch b.kind {
         case .duo(let d):
             runData.duos.append(d)
+            Feats.add("duos")
         case .slot(let s, _):
             runData.slots[s] = b
         case .passive(let pa):
@@ -117,7 +118,7 @@ extension GameScene {
     }
 
     func showAnvilChoice(completion: @escaping () -> Void) {
-        let opts = AnvilOption.all.filter { !($0.once && runData.anvilTaken.contains($0.id)) }.shuffled().prefix(3)
+        let opts = AnvilOption.all.filter { !($0.once && runData.anvilTaken.contains($0.id)) }.shuffled(using: &Fate.dice).prefix(3)
         var cards: [ChoiceCard] = []
         for o in opts {
             cards.append(ChoiceCard(tag: "HELLFORGE", title: o.title, sub: "Weapon Tempering", desc: o.desc,
@@ -135,7 +136,7 @@ extension GameScene {
     }
 
     func showRelicChoice(completion: @escaping () -> Void) {
-        let options = Relic.allCases.filter { !runData.hasRelic($0) }.shuffled().prefix(3)
+        let options = Relic.allCases.filter { !runData.hasRelic($0) && $0.isOpen }.shuffled(using: &Fate.dice).prefix(3)
         if options.isEmpty {
             runData.souls += 30
             completion()
@@ -159,7 +160,7 @@ extension GameScene {
     }
 
     func showAltarChoice(completion: @escaping () -> Void) {
-        let offers = Bargain.all.filter { $0.available(runData) }.shuffled().prefix(2)
+        let offers = Bargain.all.filter { $0.available(runData) }.shuffled(using: &Fate.dice).prefix(2)
         var cards: [ChoiceCard] = []
         for b in offers {
             cards.append(ChoiceCard(tag: "BARGAIN", title: b.title, sub: b.gain, desc: "Price: " + b.cost,
@@ -167,10 +168,10 @@ extension GameScene {
                 guard let self = self else { return }
                 b.apply(self.runData)
                 if b.title == "Blood Price" {
-                    let pat = Patron.allCases.randomElement() ?? .pyre
+                    let pat = Patron.allCases.randomElement(using: &Fate.dice) ?? .pyre
                     var kinds: [Boon.Kind] = Slot.allCases.map { Boon.Kind.slot($0, pat) }
                     for pa in Passive.allCases where pa.patron == pat { kinds.append(.passive(pa)) }
-                    if let k = kinds.randomElement() {
+                    if let k = kinds.randomElement(using: &Fate.dice) {
                         let boon = Boon(kind: k, rarity: .legendary)
                         self.applyBoon(boon)
                         self.hud.banner(boon.title, "Legendary boon of \(pat.short)", color: Rarity.legendary.color, small: true)
@@ -454,7 +455,7 @@ extension GameScene {
         let panel = SKSpriteNode(texture: Tex.panel(pw, ph), size: CGSize(width: pw + 8, height: ph + 8))
         panel.zPosition = 1
         o.addChild(panel)
-        let title = won ? "YOU ESCAPED THE ABYSS" : "SLAIN"
+        let title = won ? (runData.lap > 0 ? "DESCENT \(runData.lap + 1) BROKEN" : "YOU ESCAPED THE ABYSS") : "SLAIN"
         let tcol = won ? Ink.gold : Ink.blood.scaled(1.3)
         let t = makeLabel(title, size: won ? 26 : 42, color: tcol, font: Font.title, kern: won ? 4 : 10)
         t.position = CGPoint(x: 0, y: ph / 2 - 46)
@@ -466,7 +467,7 @@ extension GameScene {
         o.addChild(d)
         let pal = Palette.of(runData.depth)
         let sub = won ? "The thrones of the deep lie broken behind you... for now."
-                      : "You fell in the \(pal.name), chamber \(runData.room + 1)."
+                      : (runData.lap > 0 ? "Descent \(runData.lap + 1): you" : "You") + " fell in the \(pal.name), chamber \(runData.room + 1)."
         let s = makeLabel(sub, size: 16, color: Ink.bone, font: Font.medium)
         s.numberOfLines = 2
         s.preferredMaxLayoutWidth = pw - 40
@@ -478,7 +479,9 @@ extension GameScene {
         stats.position = CGPoint(x: 0, y: ph / 2 - 136)
         stats.zPosition = 2
         o.addChild(stats)
-        let tipText = runData.heat > 0
+        let tipText = won ? "Go on with everything you carry against far stronger foes, or rest. The escape is yours either way."
+            : runData.daily > 0 ? "Daily Descent score \(runData.score(won: won))   ·   Best today \(Meta.shared.data.daily.best)"
+            : runData.heat > 0
             ? "Heat \(runData.heat) Vows multiplied your Soul Shards by \(String(format: "%.2f", Meta.heatMult(runData.heat)))x."
             : "Spend Soul Shards at the Altar of Embers, or take Vows for greater rewards."
         let tip = makeLabel(tipText, size: 13,
@@ -491,8 +494,24 @@ extension GameScene {
         }
         b.priority = 10
         b.zPosition = 3
-        b.position = CGPoint(x: 0, y: -ph / 2 + 44)
+        b.position = CGPoint(x: won ? -128 : 0, y: -ph / 2 + 44)
+        if won { b.setScale(0.88) }
         o.addChild(b)
+        if won {
+            let on = Button("Descend Deeper", size: CGSize(width: 250, height: 48), accent: Ink.blood, fontSize: 17) { [weak self] in
+                guard let self = self, let v = self.view else { return }
+                self.runData.deeper()
+                sfx(.door)
+                let g = GameScene(size: self.size, runData: self.runData)
+                g.scaleMode = .resizeFill
+                v.presentScene(g, transition: .fade(with: .black, duration: 0.8))
+            }
+            on.priority = 10
+            on.zPosition = 3
+            on.setScale(0.88)
+            on.position = CGPoint(x: 128, y: -ph / 2 + 44)
+            o.addChild(on)
+        }
         o.alpha = 0
         o.run(.fadeIn(withDuration: 0.5))
         hud.addChild(o)

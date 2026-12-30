@@ -179,21 +179,13 @@ final class Actor3D {
         entity.addChild(flashBody)
     }
 
-    /// Recolours the glowing parts (wisps burn in their realm's colour).
-    func ignite(_ c: UIColor, mask: String? = nil) {
-        var map: PhysicallyBasedMaterial.Texture?
-        if let m = mask {
-            guard let t = Paint.glow(m, c) else { return }
-            map = .init(t)
-        }
+    /// Burns a model's glow map, kept as a grey mask, in a colour of the game's choosing.
+    func ignite(_ c: UIColor, mask: String, hot: CGFloat = 0) {
+        guard let t = Paint.glow(mask, c, hot: hot) else { return }
         base = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
-            if let t = map {
-                p.emissiveColor = .init(texture: t)
-                return p
-            }
-            p.emissiveColor = .init(color: c, texture: p.emissiveColor.texture)
-            p.emissiveIntensity = 1.5
+            p.emissiveColor = .init(texture: .init(t))
+            if hot > 0 { p.emissiveIntensity = 1.2 }
             return p
         }
         model.model?.materials = base
@@ -298,9 +290,9 @@ final class Actor3D {
     }
 
     /// The 2D animator owns timing, so hit-stop, attack speed and windups carry over exactly.
-    func pose(_ a: Animator, alias: String?, dying: Float?, _ dt: Float) {
-        var name = a.asked
-        var phase = a.phase
+    func pose(_ a: Animator?, alias: String?, dying: Float?, _ dt: Float) {
+        var name = a?.asked ?? "idle"
+        var phase = a?.phase ?? 0
         if let d = dying {
             name = "death"
             deathClock += dt
@@ -313,7 +305,8 @@ final class Actor3D {
         // Idle and walk are one state, mixed by speed, so there is never a switch between them to see.
         let calm = dying == nil && (name == "idle" || name == "run")
         let key = calm ? "calm" : name
-        let restart = key == clip && !calm && !a.isLooping && dying == nil && phase < lastPhase
+        let loops = a?.isLooping ?? true
+        let restart = key == clip && !calm && !loops && dying == nil && phase < lastPhase
         lastPhase = phase
         let fresh = key != clip || restart
         if fresh { clip = key }
@@ -340,7 +333,7 @@ final class Actor3D {
                 curOff += (mixedOff - curOff) * walking
             }
         } else {
-            clips.sample(name, a.isLooping && dying == nil && stride > 0 && !striding ? gait : phase, &cur, &curOff)
+            clips.sample(name, loops && dying == nil && stride > 0 && !striding ? gait : phase, &cur, &curOff)
             let to = striding ? max(0, min(0.85, (pace - 0.6) / 1.4)) : 0
             walking += (to - walking) * (1 - expf(-dt * 13))
             if striding && walking > 0.01 {

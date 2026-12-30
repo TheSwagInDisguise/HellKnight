@@ -37,7 +37,7 @@ final class Robot {
             tap = 0
             if g.state != .choosing {
                 report(g)
-                NSLog("CHECK play FINISHED %@ time %d kills %d", "\(g.state)", Int(run.time), run.kills)
+                NSLog("CHECK play %@ %@ time %d kills %d", g.state == .victory ? "ESCAPED" : "FINISHED", "\(g.state)", Int(run.time), run.kills)
                 finished = true
             }
             var all: [Button] = []
@@ -45,12 +45,18 @@ final class Robot {
             while let n = queue.popLast() {
                 if let b = n as? Button, b.enabled { all.append(b) } else { queue += n.children }
             }
-            all.randomElement()?.onTap()
+            (all.first { $0.label.text?.contains("DEEPER") == true || $0.label.attributedText?.string.contains("DEEPER") == true } ?? all.randomElement())?.onTap()
             return
         }
         tap = 0
         guard g.state == .playing, let p = g.player, let room = g.room else { return }
-        let now = "d\(run.depth) r\(run.room) \(run.roomType)"
+        if run.lap > 0 && run.room >= 2 {      // the way back down works; that is all it goes to see
+            report(g)
+            NSLog("CHECK play FINISHED second descent time %d kills %d", Int(run.time), run.kills)
+            finished = true
+            return
+        }
+        let now = "\(run.lap > 0 ? "lap\(run.lap) " : "")d\(run.depth) r\(run.room) \(run.roomType)\(g.task == .none ? "" : " \(g.task)")"
         if now != place {
             report(g)
             place = now

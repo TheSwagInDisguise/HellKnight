@@ -44,6 +44,10 @@ The original 2D ink-engraving look is still included: switch **Graphics** under 
 
   A **champion** waits in the fifth chamber of every realm.
 - **A story that moves with you.** The patrons, the guardians and Oswin, the Keeper of Ash, say different things depending on how you last died, whom you follow and how often you have won.
+- **Chambers with a task.** Some halls ask for more than a fight: **Hold Out** until the clock runs down, or break three **Bone Seals** that keep calling foes. Clearing any chamber without being hit pays extra gold.
+- **Daily Descent.** One set of halls, foes and offers for everyone each day, with a set weapon, two vows and a starting relic. It keeps your best score and how many days in a row you have entered.
+- **Endless descents.** After an escape you can go on with everything you carry, against far stronger foes. The escape counts either way.
+- **Feats.** 26 goals that pay Soul Shards; four of them add new relics to find.
 - **Chronicle.** Your last runs and your best times, in the Sanctum.
 - **Vows.** Before a run you can take optional curses in the Sanctum, such as foes dealing more damage, extra foes, tougher bosses or pricier shops. Each one adds Heat, and every point of Heat earns +15% Soul Shards. Your highest Heat escape is recorded.
 - **Meta-progression.** Soul Shards are kept when you die. Spend them at the *Altar of Embers* in the Sanctum hub on max health, damage, speed, extra dashes, revives and more.

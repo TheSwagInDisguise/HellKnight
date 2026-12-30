@@ -9,7 +9,7 @@ textures are baked from procedural materials. No scans, stock models, AI image o
 | knight, knight_pike, knight_fists | knight.py | 22 joints, 1K maps; one body, three weapons |
 | imp | imp.py | 26 joints, 1K maps |
 | archer, brute, wisp, priest | foes.py | 1K maps |
-| hound, slagcaster, crawler, warden, stalker, gloomeye, ashmaw, morrow, nhal | foes2.py | the realms' own foes and champions |
+| hound, slagcaster, crawler, warden, stalker, gloomeye, ashmaw, morrow, nhal, totem | foes2.py | the realms' own foes and champions |
 | gorrath, vexis, malphor | bosses.py | 2K maps |
 | cinder_kit, cinder_props | cinder.py, realms.py | room pieces (2K atlas) and props (1K atlas) for the Cinder Halls |
 | ossuary_kit, ossuary_props | realms.py | the same for the Ossuary Wastes |

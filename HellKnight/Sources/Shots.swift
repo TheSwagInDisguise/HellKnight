@@ -49,6 +49,10 @@ enum ShotMode {
                                         RunRecord(weapon: 1, form: 2, depth: 1, room: 4, won: false, time: 611, heat: 0, kills: 83),
                                         RunRecord(weapon: 2, form: 0, depth: 0, room: 6, won: false, time: 402, heat: 0, kills: 47)]
             return SanctumScene(size: size)
+        case "feats", "daily":
+            Meta.shared.data.tally = ["kills": 612, "champions": 4, "flawless": 3, "boss0": 2, "boss1": 1, "seals": 5, "duos": 1]
+            Meta.shared.data.feats = ["first", "reaper", "champ", "gorrath", "vexis"]
+            return SanctumScene(size: size)
         case "sanctum", "vows":
             Meta.shared.data.forms = ["0.1"]
             Meta.shared.data.held = ["0": 1]
@@ -90,6 +94,9 @@ enum ShotMode {
             case "champ0", "champ1", "champ2":
                 run.depth = shot == "champ1" ? 1 : (shot == "champ2" ? 2 : 0)
                 run.room = 4
+            case "hold", "seals":
+                run.depth = shot == "seals" ? 1 : 0
+                run.room = 2
             case "shop":
                 run.depth = 2
                 run.room = 3
@@ -123,6 +130,12 @@ extension GameScene {
         if shot == "foes2" { kinds = [.hound, .slagcaster, .crawler, .warden, .stalker, .gloomeye] }
         if let s = shot, s.hasPrefix("champ") {
             finishSpawn(.champion, at: CGPoint(x: b.midX, y: b.midY + 90))
+            return
+        }
+        if task != .none {
+            combatStarted = true
+            startTask()
+            finishSpawn(.imp, at: room.resolve(c + CGPoint(x: 160, y: 40), 30))
             return
         }
         if shot == "foes" || shot == "foes2" {         // a still line-up around the knight

@@ -186,6 +186,17 @@ final class SanctumScene: BaseScene {
     var showVows = ShotMode.name == "vows"
     private var sureNew = false
     private var showChronicle = ShotMode.name == "chronicle"
+    enum Page { case none, feats, daily }
+    private var leaf: Page = ShotMode.name == "feats" ? .feats : (ShotMode.name == "daily" ? .daily : .none)
+    var page = 0
+    var sureDaily = false
+
+    func open(_ p: Page) {
+        leaf = p
+        page = 0
+        sureDaily = false
+        build()
+    }
 
     override func didMove(to view: SKView) {
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -253,13 +264,19 @@ final class SanctumScene: BaseScene {
             buildChronicle(T: T, B: B)
             return
         }
-        let book = Button("Chronicle · \(meta.data.runs)", size: CGSize(width: 150, height: 28), fontSize: 11) { [weak self] in
+        if leaf == .feats { return buildFeats(T: T, B: B) }
+        if leaf == .daily { return buildDaily(T: T, B: B) }
+        let book = Button("Chronicle", size: CGSize(width: 110, height: 28), fontSize: 11) { [weak self] in
             self?.showChronicle = true
             self?.build()
         }
-        book.position = CGPoint(x: L + 75, y: T - 6)
+        book.position = CGPoint(x: L + 55, y: T - 6)
         book.zPosition = 10
         addChild(book)
+        let feats = Button("Feats · \(meta.data.feats.count)/\(Feat.all.count)", size: CGSize(width: 112, height: 28), fontSize: 11) { [weak self] in self?.open(.feats) }
+        feats.position = CGPoint(x: L + 172, y: T - 6)
+        feats.zPosition = 10
+        addChild(feats)
 
         let colW = (R - L - 24) / 2
         let leftX = L + colW / 2
@@ -366,13 +383,19 @@ final class SanctumScene: BaseScene {
         start.run(.repeatForever(.sequence([.scale(to: 1.03, duration: 0.8), .scale(to: 1, duration: 0.8)])))
 
         let heat = meta.heat
-        let vowText = heat > 0 ? "Vows · Heat \(heat) · Souls ×\(String(format: "%.2f", Meta.heatMult(heat)))" : "Vows · Heat 0"
-        let vows = Button(vowText, size: CGSize(width: colW - 30, height: 32), accent: heat > 0 ? UIColor(hex: 0xff7a2a) : nil,
-                          fontSize: 13) { [weak self] in
+        let vowText = heat > 0 ? "Vows · Heat \(heat)" : "Vows · Heat 0"
+        let half = (colW - 38) / 2
+        let day = Button(meta.data.daily.day == Trial.today ? "Daily · \(meta.data.daily.best)" : "Daily · New", size: CGSize(width: half, height: 32),
+                         accent: meta.data.daily.day == Trial.today ? nil : UIColor(hex: 0xffb060), fontSize: 12) { [weak self] in self?.open(.daily) }
+        day.position = CGPoint(x: leftX - half / 2 - 4, y: B + 80)
+        day.zPosition = 10
+        addChild(day)
+        let vows = Button(vowText, size: CGSize(width: half, height: 32), accent: heat > 0 ? UIColor(hex: 0xff7a2a) : nil,
+                          fontSize: 12) { [weak self] in
             self?.showVows = true
             self?.build()
         }
-        vows.position = CGPoint(x: leftX, y: B + 80)
+        vows.position = CGPoint(x: leftX + half / 2 + 4, y: B + 80)
         vows.zPosition = 10
         addChild(vows)
 

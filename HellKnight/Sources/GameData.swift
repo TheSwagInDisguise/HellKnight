@@ -51,7 +51,7 @@ enum Rarity: Int, Codable {
     }
 
     static func roll(luck: CGFloat) -> Rarity {
-        let r = CGFloat.random(in: 0..<1)
+        let r = Fate.rnd(0, 1)
         if r < 0.03 + luck * 0.5 { return .legendary }
         if r < 0.12 + luck * 1.5 { return .epic }
         if r < 0.36 + luck * 2 { return .rare }
@@ -468,10 +468,13 @@ struct RunRecord: Codable {
     var time: Double = 0
     var heat = 0
     var kills = 0
+    /// Further descents after the escape. Optional so older pages of the Chronicle still open.
+    var lap: Int?
 
     var title: String { (WeaponKind(rawValue: weapon) ?? .blade).form(form).name }
 
     var fate: String {
+        if let l = lap, l > 0 { return "Escaped, fell on descent \(l + 1)" }
         if won { return "Escaped the Abyss" }
         return "Fell in the \(Palette.of(depth).name), " + (room >= 6 ? "to its guardian" : "chamber \(room + 1)")
     }
@@ -497,6 +500,10 @@ struct MetaData: Codable {
     /// How often each voice has been met, and what has already been said.
     var met: [String: Int] = [:]
     var said: [String] = []
+    /// Running counts behind the feats, the feats earned, and the Daily Descent.
+    var tally: [String: Int] = [:]
+    var feats: [String] = []
+    var daily = DailyBook()
 
     init() {}
 
@@ -517,6 +524,11 @@ struct MetaData: Codable {
         bestTimes = try c.decodeIfPresent([String: Double].self, forKey: .bestTimes) ?? [:]
         met = try c.decodeIfPresent([String: Int].self, forKey: .met) ?? [:]
         said = try c.decodeIfPresent([String].self, forKey: .said) ?? []
+        tally = (try? c.decodeIfPresent([String: Int].self, forKey: .tally)) ?? [:]
+        feats = (try? c.decodeIfPresent([String].self, forKey: .feats)) ?? []
+        daily = (try? c.decodeIfPresent(DailyBook.self, forKey: .daily)) ?? DailyBook()
+        // Escapes made before feats existed still count towards them.
+        if tally["wins"] == nil && wins > 0 { tally["wins"] = wins }
     }
 }
 
@@ -598,11 +610,13 @@ enum RoomType { case combat, shop, boss, rest, altar }
 enum Relic: Int, CaseIterable, Codable {
     case phoenix, bloodstone, hourglass, ironSkull, crown, purse, die, lantern, moss
     case feather, fang, wardstone, bell, gilded, coal, candle, spurs
+    case thorns, banner, soulUrn, knell
 
     var name: String {
         ["Phoenix Feather", "Bloodstone", "Cracked Hourglass", "Iron Skull", "Shattered Crown",
          "Miser's Purse", "Gambler's Die", "Wraith Lantern", "Grave Moss",
-         "Crow Feather", "Twin Fang", "Wardstone", "Funeral Bell", "Gilded Edge", "Everburning Coal", "Last Candle", "Iron Spurs"][rawValue]
+         "Crow Feather", "Twin Fang", "Wardstone", "Funeral Bell", "Gilded Edge", "Everburning Coal", "Last Candle", "Iron Spurs",
+         "Thorn Crown", "Ashen Banner", "Soul Urn", "Death Knell"][rawValue]
     }
 
     var desc: String {
@@ -624,12 +638,17 @@ enum Relic: Int, CaseIterable, Codable {
         case .coal: return "Your casts burst on impact for 20 damage around them."
         case .candle: return "Below 35% health, deal +25% damage and take 25% less."
         case .spurs: return "Dashing through foes deals 18 damage to each of them."
+        case .thorns: return "When you are hurt, every foe close by takes 40 damage."
+        case .banner: return "Each chamber cleared without being hit adds +3% damage for the run."
+        case .soulUrn: return "Every foe you slay yields 1 more Soul Shard."
+        case .knell: return "Every eighth strike that lands is a critical hit."
         }
     }
 
     var color: UIColor {
         let c: [UInt32] = [0xff7a2a, 0xe0203a, 0x7ad8ff, 0xd8d0c0, 0xffc040, 0xf0c040, 0xc070ff, 0x80ffd0, 0x8adf6a,
-                           0x8a90b0, 0xf0f0ff, 0x60c0a0, 0xa0a0c0, 0xffd860, 0xff5a20, 0xffe8a0, 0xb8b0a8]
+                           0x8a90b0, 0xf0f0ff, 0x60c0a0, 0xa0a0c0, 0xffd860, 0xff5a20, 0xffe8a0, 0xb8b0a8,
+                           0x6ab060, 0xe0d8c8, 0xb79cff, 0xd0a050]
         return UIColor(hex: c[rawValue])
     }
 }
@@ -677,11 +696,19 @@ final class RunState: Codable {
     var priceMult: CGFloat = 1
     var bossFury = false
     var scarcity = false
+    // Descents past the first, the Daily Descent's day (0 for an ordinary run), and chambers cleared unhurt
+    var lap = 0
+    var banked = false
+    var escapeTime: Double = 0
+    var daily = 0
+    var flawless = 0
 
-    init(weapon: WeaponKind) {
+    init(weapon: WeaponKind, trial: Trial? = nil) {
         let meta = Meta.shared
         self.weapon = weapon
-        form = meta.held(weapon)
+        form = trial?.form ?? meta.held(weapon)
+        daily = trial?.day ?? 0
+        let vow: (Vow) -> Int = { v in trial.map { $0.vows[v] ?? 0 } ?? meta.vowRank(v) }
         maxHp = 80 + 10 * CGFloat(meta.rank(.vigor))
         hp = maxHp
         damageMult = 1 + 0.05 * CGFloat(meta.rank(.might))
@@ -691,18 +718,18 @@ final class RunState: Codable {
         luck = 0.02 * CGFloat(meta.rank(.fortune))
         gold = 30 * meta.rank(.greed)
         revives = meta.rank(.rebirth)
-        nextReward = .boon(Patron.allCases.randomElement() ?? .pyre)
-        heat = meta.heat
-        enemyDmgMult = 1 + 0.25 * CGFloat(meta.vowRank(.pain))
-        hordeBonus = 2 * meta.vowRank(.horde)
-        enemyHpMult = 1 + 0.2 * CGFloat(meta.vowRank(.iron))
-        enemySpeedMult = 1 + 0.15 * CGFloat(meta.vowRank(.haste))
-        maxHp = max(30, maxHp - 20 * CGFloat(meta.vowRank(.frailty)))
+        nextReward = .boon(trial?.patron ?? Patron.allCases.randomElement() ?? .pyre)
+        heat = trial?.heat ?? meta.heat
+        enemyDmgMult = 1 + 0.25 * CGFloat(vow(.pain))
+        hordeBonus = 2 * vow(.horde)
+        enemyHpMult = 1 + 0.2 * CGFloat(vow(.iron))
+        enemySpeedMult = 1 + 0.15 * CGFloat(vow(.haste))
+        maxHp = max(30, maxHp - 20 * CGFloat(vow(.frailty)))
         hp = maxHp
-        bossFury = meta.vowRank(.fury) > 0
-        scarcity = meta.vowRank(.scarcity) > 0
+        bossFury = vow(.fury) > 0
+        scarcity = vow(.scarcity) > 0
         priceMult = scarcity ? 1.4 : 1
-        eliteBonus = 0.2 * CGFloat(meta.vowRank(.chosen))
+        eliteBonus = 0.2 * CGFloat(vow(.chosen))
     }
 
     var roomType: RoomType {
@@ -726,16 +753,30 @@ final class RunState: Codable {
         let meta = Meta.shared
         souls = Int((CGFloat(souls) * Meta.heatMult(heat)).rounded())
         meta.data.souls += souls
-        meta.data.runs += 1
-        meta.data.history.insert(RunRecord(weapon: weapon.rawValue, form: form, depth: depth, room: room, won: won, time: time, heat: heat, kills: kills), at: 0)
+        if banked {             // already in the Chronicle from its escape; that page is brought up to date
+            if !meta.data.history.isEmpty { meta.data.history.removeFirst() }
+        } else {
+            meta.data.runs += 1
+        }
+        meta.data.history.insert(RunRecord(weapon: weapon.rawValue, form: form, depth: depth, room: room, won: won || banked, time: time, heat: heat, kills: kills, lap: lap), at: 0)
         meta.data.history = Array(meta.data.history.prefix(30))
-        if won {
+        if won && !banked {
+            escapeTime = time
+            Feats.add("win.w\(weapon.rawValue)")
+            Feats.top("heat", heat)
+            if time < 900 { Feats.add("fast") }
+            Feats.add("wins")
             meta.data.wins += 1
             meta.data.bestHeat = max(meta.data.bestHeat, heat)
             let k = "\(weapon.rawValue)"
             meta.data.bestTimes[k] = min(meta.data.bestTimes[k] ?? .greatestFiniteMagnitude, time)
         }
         meta.data.bestDepth = max(meta.data.bestDepth, depth + 1)
+        if daily > 0 {
+            var book = meta.data.daily      // a copy, since entering it can also earn feats
+            book.enter(self, won: won)
+            meta.data.daily = book
+        }
         meta.save()
     }
 
@@ -744,6 +785,7 @@ final class RunState: Codable {
     func addRelic(_ r: Relic) {
         guard !relics.contains(r) else { return }
         relics.append(r)
+        if daily == 0 || relics.count > 1 { Feats.top("relics", relics.count) }
         switch r {
         case .ironSkull:
             maxHp += 30
@@ -844,9 +886,9 @@ struct Bargain {
                     r.damageMult *= 1.2
                 }),
         Bargain(title: "Pact of Ruin", cost: "Foes have 25% more health for the rest of the run.", gain: "Gain a random Relic.",
-                available: { $0.relics.count < Relic.allCases.count }, apply: { r in
+                available: { r in Relic.allCases.contains { !r.relics.contains($0) && $0.isOpen } }, apply: { r in
                     r.enemyHpMult *= 1.25
-                    if let rel = Relic.allCases.filter({ !r.relics.contains($0) }).randomElement() { r.addRelic(rel) }
+                    if let rel = Relic.allCases.filter({ !r.relics.contains($0) && $0.isOpen }).randomElement(using: &Fate.dice) { r.addRelic(rel) }
                 }),
     ]
 }

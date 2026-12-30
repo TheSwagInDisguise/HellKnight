@@ -377,6 +377,8 @@ final class HUD: SKNode {
     let roomLabel = makeLabel("", size: 13, color: Ink.bone.withAlphaComponent(0.85), font: Font.title)
     let roomDivider = SKSpriteNode(texture: Tex.divider(220), size: CGSize(width: 220, height: 6))
     let bossNode = SKNode()
+    /// What the chamber asks for, when it asks for more than a fight.
+    let objective = makeLabel("", size: 17, color: Ink.gold, font: Font.heavy)
     let scrim = SKSpriteNode(texture: Tex.scrim())
     static let bossW: CGFloat = 360
     var bossWidth: CGFloat { HUD.bossW }
@@ -441,6 +443,8 @@ final class HUD: SKNode {
         roomDivider.alpha = 0.8
         addChild(roomDivider)
         addChild(roomLabel)
+        objective.isHidden = true
+        addChild(objective)
 
         bossNode.isHidden = true
         let bf = SKSpriteNode(texture: Tex.barFrame(bossWidth, 12), size: CGSize(width: bossWidth + 24, height: 20))
@@ -480,6 +484,31 @@ final class HUD: SKNode {
         addChild(fadeNode)
     }
 
+    /// A small plaque low on the screen; several wait their turn.
+    func toast(_ title: String, _ sub: String, color: UIColor) {
+        let n = SKNode()
+        n.zPosition = 600
+        n.addChild(SKSpriteNode(texture: Tex.panel(420, 50, fillAlpha: 0.92), size: CGSize(width: 428, height: 58)))
+        let gem = SKSpriteNode(texture: Tex.gem(0xffc040), size: CGSize(width: 20, height: 20))
+        gem.position = CGPoint(x: -187, y: 0)
+        gem.zPosition = 1
+        n.addChild(gem)
+        for (t, y, fs, c, f) in [(title, 9, 15, color, Font.title), (sub, -11, 11, Ink.bone, Font.medium)] as [(String, CGFloat, CGFloat, UIColor, String)] {
+            let l = makeLabel(t, size: fs, color: c, font: f, align: .left)
+            l.position = CGPoint(x: -167, y: y)
+            l.zPosition = 1
+            n.addChild(l)
+        }
+        n.position = CGPoint(x: 0, y: -screen.height / 2 - 40)
+        addChild(n)
+        let wait = max(0, toastFree - CACurrentMediaTime())
+        toastFree = CACurrentMediaTime() + wait + 3.4
+        let up = SKAction.moveBy(x: 0, y: 96, duration: 0.3)
+        up.timingMode = .easeOut
+        n.run(.sequence([.wait(forDuration: wait), .run { sfx(.boon, 0.6) }, up, .wait(forDuration: 2.6), .fadeOut(withDuration: 0.4), .removeFromParent()]))
+    }
+    private var toastFree = 0.0
+
     func layout(_ size: CGSize, _ safe: UIEdgeInsets) {
         screen = size
         let L = -size.width / 2 + safe.left + 16
@@ -508,6 +537,7 @@ final class HUD: SKNode {
         let from = L + 42 + hpWidth + 12, to = R - 120
         let gap = max(0, (from + to) / 2)
         roomLabel.position = CGPoint(x: gap, y: T + 2)
+        objective.position = CGPoint(x: gap, y: T - 32)
         roomDivider.position = CGPoint(x: gap, y: T - 11)
         bossNode.position = CGPoint(x: gap, y: T - 22)
         bossNode.setScale(min(1, max(0.6, (to - from) / (bossWidth + 24))))

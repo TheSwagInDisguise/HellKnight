@@ -46,6 +46,8 @@ final class Stage3D {
     private let actorRoot = Entity()
     private let camera = PerspectiveCamera()
     private let sun = DirectionalLight()
+    /// Low, from beyond the far corner and without shadows: it draws a bright edge round everyone in the room.
+    private let rim = DirectionalLight()
     private var pool: [PointLight] = []
 
     // Camera, kept here so labels use exactly the same projection as the picture.
@@ -84,6 +86,8 @@ final class Stage3D {
         sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 42, depthBias: 2.5)
         sun.look(at: .zero, from: [-3.2, 6, 1.6], relativeTo: nil)
         root.addChild(sun)
+        rim.look(at: .zero, from: [4.5, 3.2, -4.5], relativeTo: nil)
+        root.addChild(rim)
         for _ in 0..<6 {
             let l = PointLight()
             l.light.intensity = 0
@@ -130,6 +134,8 @@ final class Stage3D {
         view.environment.lighting.intensityExponent = 1.1
         sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xfff3dc), UIColor(hex: 0xf0ecff)][min(depth, 2)]
         sun.light.intensity = 6200
+        rim.light.color = [UIColor(hex: 0xff9a66), UIColor(hex: 0xb8d89a), UIColor(hex: 0x9a90ff)][min(depth, 2)]
+        rim.light.intensity = 3600
         fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(1.03, 1.0, 0.95, 0.88), SIMD4(1.02, 0.98, 1.0, 0.9)][min(depth, 2)]
     }
 
@@ -319,8 +325,8 @@ final class Stage3D {
             a.keepsGlow = e.isLarge
             e.restTint = 0
             e.sprite.colorBlendFactor = 0      // a sprite's resting tint would read as a hit flash
-            if e.kind == .wisp {
-                a.ignite(e.deathColor)
+            if e.kind == .wisp || e.kind == .totem {
+                a.ignite(e.deathColor, mask: "glow_" + look.model, hot: 0.16)
             }
             actorRoot.addChild(a.entity)
             actors[ObjectIdentifier(e)] = a
@@ -347,6 +353,7 @@ final class Stage3D {
         case .warden: return (m, 1.12, 112)
         case .stalker: return (m, 1, 102)
         case .gloomeye: return (m, 1, 86)
+        case .totem: return (m, 1.15, 118)
         case .champion: return (m, [1.95, 1.5, 1.5][d], [130, 185, 140][d])
         }
     }
@@ -365,6 +372,7 @@ final class Stage3D {
         case .warden: return "warden"
         case .stalker: return "stalker"
         case .gloomeye: return "gloomeye"
+        case .totem: return "totem"
         case .champion: return ["ashmaw", "morrow", "nhal"][d]
         }
     }
@@ -502,7 +510,7 @@ final class Stage3D {
             // Bodies stay solid for most of the 2D fade, so you never see through to their insides for long.
             a.show(alpha: e.alive ? Float(e.alpha) : min(1, Float(e.alpha) * 2.5), tint: e.sprite, pulse: e.sprite.alpha < 0.9, plain: !e.alive,
                    status: e.burnTime > 0 || e.chillTime > 0 ? e.statusGlow.color : nil)
-            if let an = e.animator { a.pose(an, alias: nil, dying: e.alive ? nil : (e.isLarge ? 1.2 : 0.55), dt) }
+            a.pose(e.animator, alias: nil, dying: e.alive ? nil : (e.isLarge ? 1.2 : 0.55), dt)
         }
         ghosts = ghosts.compactMap { g in
             let t = g.t - dt

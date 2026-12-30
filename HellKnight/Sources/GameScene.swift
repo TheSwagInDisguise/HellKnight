@@ -27,6 +27,12 @@ final class GameScene: BaseScene {
     var state: GameState = .playing
     var lastTime: TimeInterval = 0
     var hitstop: CGFloat = 0
+    var task = Errand.none
+    var holdLeft: CGFloat = 0, holdNext: CGFloat = 0
+    /// Set when a task ends the fight, so foes still climbing out of their portals never arrive.
+    var abortSpawns = false
+    var roomHits = 0
+    var strikes = 0
     var shakeAmt: CGFloat = 0
     var camBase = CGPoint.zero
     var waves: [[EnemyKind]] = []
@@ -77,6 +83,9 @@ final class GameScene: BaseScene {
         hud.zPosition = 1000
         cam.addChild(hud)
         hud.setup()
+        Feats.announce = { [weak self] f in
+            self?.hud.toast(f.title, f.desc + "  ·  +\(f.souls) Soul Shards" + (f.relic.map { "  ·  New relic: \($0.name)" } ?? ""), color: Ink.gold)
+        }
         hud.onPause = { [weak self] in self?.showPause() }
         controls.zPosition = 10
         hud.addChild(controls)
@@ -179,6 +188,7 @@ final class GameScene: BaseScene {
         separateEnemies()
         updateProjectiles(dt)
         updatePickups(dt)
+        updateTask(dt)
         enemies.removeAll { !$0.alive }
         if state == .playing {
             checkRoomProgress()

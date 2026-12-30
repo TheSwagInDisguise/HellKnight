@@ -3,10 +3,10 @@ import UIKit
 
 enum EnemyKind: Int {
     case imp, archer, brute, wisp, priest, boss
-    case hound, slagcaster, crawler, warden, stalker, gloomeye, champion
+    case hound, slagcaster, crawler, warden, stalker, gloomeye, champion, totem
 
     var cost: Int {
-        let c = [1, 2, 3, 1, 3, 10, 2, 3, 2, 3, 3, 3, 10]
+        let c = [1, 2, 3, 1, 3, 10, 2, 3, 2, 3, 3, 3, 10, 4]
         return c[rawValue]
     }
 }

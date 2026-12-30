@@ -109,9 +109,14 @@ final class Actor3D {
 
     private static var templates: [String: Entity] = [:]
 
-    /// Loads models ahead of the fight so nothing hitches mid-swing, and lets go of the ones this room can't use.
+    /// Models by how recently a chamber wanted them, newest last.
+    private static var recent: [String] = []
+
+    /// Loads models ahead of the fight so nothing hitches mid-swing. The last few chambers' models are kept, since
+    /// the same foes keep coming back and reading them again is most of the wait at a door.
     static func preload(_ names: [String]) {
-        for k in templates.keys where !names.contains(k) { templates[k] = nil }
+        recent = recent.filter { !names.contains($0) } + names
+        while recent.count > max(9, names.count) { templates[recent.removeFirst()] = nil }
         for n in names where templates[n] == nil {
             templates[n] = try? Entity.load(named: n)
             _ = ClipSet.get(n)
@@ -125,7 +130,10 @@ final class Actor3D {
     }
 
     init?(_ name: String, yaw a: CGFloat) {
-        if Actor3D.templates[name] == nil { Actor3D.templates[name] = try? Entity.load(named: name) }
+        if Actor3D.templates[name] == nil {
+            Actor3D.templates[name] = try? Entity.load(named: name)
+            Actor3D.recent.append(name)
+        }
         guard let t = Actor3D.templates[name], let cs = ClipSet.get(name) else { return nil }
         let body = t.clone(recursive: true)
         guard let m = Actor3D.skinned(body) else { return nil }

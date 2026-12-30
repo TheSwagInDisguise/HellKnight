@@ -106,7 +106,9 @@ final class GameScene: BaseScene {
             guard let self = self else { return }
             guard self.stage?.isDrawn ?? true else { return self.reveal(duration, done) }
             self.veiled = false
-            if let at = self.stage?.resetAt { NSLog("CHECK dark for %d ms", Int((CACurrentMediaTime() - at) * 1000)) }
+            if let s = self.stage {
+                NSLog("CHECK dark: built in %d ms, then waited %d ms", Int((s.builtAt - s.resetAt) * 1000), Int((CACurrentMediaTime() - s.builtAt) * 1000))
+            }
             self.hud.fade(to: 0, duration: duration, completion: done)
         }]))
     }

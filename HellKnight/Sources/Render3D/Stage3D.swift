@@ -115,10 +115,10 @@ final class Stage3D {
     private var beats = 0, beatTime = 0.0
 
     /// A new chamber's meshes and shaders reach the graphics chip a little after they are made. The screen stays dark
-    /// until a few frames in a row have gone by without a stall, or until `resetAt` is too long ago to wait any more.
+    /// until a few frames in a row have gone by without a stall, or until `builtAt` is too long ago to wait any more.
     private var calmFrames = 0
-    private(set) var resetAt = 0.0
-    var isDrawn: Bool { (chunks.isEmpty && calmFrames >= 6) || CACurrentMediaTime() - resetAt > 3 }
+    private(set) var resetAt = 0.0, builtAt = 0.0
+    var isDrawn: Bool { (chunks.isEmpty && calmFrames >= 6) || (chunks.isEmpty && CACurrentMediaTime() - builtAt > 1.5) || CACurrentMediaTime() - resetAt > 8 }
 
     // MARK: Room lifecycle
 
@@ -181,6 +181,7 @@ final class Stage3D {
             roomRoot.addChild(m)
         }
         chunks = [:]
+        builtAt = CACurrentMediaTime()
     }
 
     /// Floor, pits, lava, blocks and outer ledges, straight from the same cells the game collides with.

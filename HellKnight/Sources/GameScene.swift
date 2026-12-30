@@ -32,7 +32,7 @@ final class GameScene: BaseScene {
     /// Set when a task ends the fight, so foes still climbing out of their portals never arrive.
     var abortSpawns = false
     var roomHits = 0
-    private var hidden = false
+    private var veiled = false
     var strikes = 0
     var shakeAmt: CGFloat = 0
     var camBase = CGPoint.zero
@@ -101,11 +101,11 @@ final class GameScene: BaseScene {
 
     /// Lifts the darkness once the new chamber is really on screen; nothing in it moves before that.
     func reveal(_ duration: CGFloat, _ done: @escaping () -> Void) {
-        hidden = true
+        veiled = true
         hud.run(.sequence([.wait(forDuration: 0.03), .run { [weak self] in
             guard let self = self else { return }
             guard self.stage?.isDrawn ?? true else { return self.reveal(duration, done) }
-            self.hidden = false
+            self.veiled = false
             self.hud.fade(to: 0, duration: duration, completion: done)
         }]))
     }
@@ -183,7 +183,7 @@ final class GameScene: BaseScene {
             controls.castLabel.text = "\(p.castCharges)"
         }
         robot?.update(self, dt)
-        guard state == .playing, !hidden, player != nil, room != nil else { return }
+        guard state == .playing, !veiled, player != nil, room != nil else { return }
         if hitstop > 0 {
             // Time crawls rather than stops, so a flurry of light hits never looks like dropped frames.
             hitstop -= dt

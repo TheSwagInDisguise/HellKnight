@@ -96,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [2d, 3d, robot1, robot2, keep1, keep2]
+        view: [2d, 3d, robot1, robot2, robot3]
     name: screenshots-${{ matrix.view }}
     steps:
       - uses: actions/checkout@v4
@@ -181,14 +181,15 @@ jobs:
           if [ "$V" != 3d ]; then
             # A robot plays whole runs in the 3D view. It stops early once a run is over or the app is gone.
             RUNS="1 2"; [ "$V" = 2d ] && RUNS="1"
-            KEEP=0; case "$V" in keep*) KEEP=1;; esac
             for n in $RUNS; do
-              xcrun simctl launch "$UDID" com.hellknight.game -play 1 -renderer 3d -stats 1 -keep $KEEP
+              # Only this game's own messages count: the one before it has just said that it finished.
+              PID=$(xcrun simctl launch "$UDID" com.hellknight.game -play 1 -renderer 3d -stats 1 | awk '{print $NF}')
+              echo "play $n: process $PID"
               for i in $(seq 1 50); do
                 sleep 30
                 xcrun simctl io "$UDID" screenshot "shots/play${n}_$(printf %02d $i).png" 2> /dev/null
                 pgrep -x HellKnight > /dev/null || { echo "play $n: NOT RUNNING at $i"; sleep 25; break; }
-                xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate 'process == "HellKnight" AND eventMessage CONTAINS "play FINISHED"' | grep -q "CHECK play FINISHED" && { echo "play $n: finished" | tee -a shots/finished.txt; break; }
+                xcrun simctl spawn "$UDID" log show --last 1m --style compact --predicate "processID == $PID AND eventMessage CONTAINS \"play FINISHED\"" | grep -q "CHECK play FINISHED" && { echo "play $n: finished" | tee -a shots/finished.txt; break; }
               done
               xcrun simctl terminate "$UDID" com.hellknight.game || true
               sleep 3

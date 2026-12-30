@@ -112,15 +112,11 @@ final class Actor3D {
 
     private static var templates: [String: Entity] = [:]
 
-    /// Models by how recently a chamber wanted them, newest last.
-    private static var recent: [String] = []
-
     /// Loads models ahead of the fight so nothing hitches mid-swing, and lets go of the ones this room can't use.
-    /// Launching with "-keep 1" holds on to the last few chambers' models instead. That shortens the wait at a door,
-    /// but RealityKit's drawing thread crashed in two of the first three robot runs with it, so it is only for testing.
+    /// Holding on to recent rooms' models would shorten the wait at a door, but RealityKit's drawing thread then reads
+    /// freed materials: the game crashed in 7 of about 13 robot games that did it, and in none of 7 that did not.
     static func preload(_ names: [String]) {
-        recent = recent.filter { !names.contains($0) } + names
-        while recent.count > max(UserDefaults.standard.bool(forKey: "keep") ? 9 : 0, names.count) { templates[recent.removeFirst()] = nil }
+        templates = templates.filter { names.contains($0.key) }
         for n in names where templates[n] == nil {
             templates[n] = try? Entity.load(named: n)
             _ = ClipSet.get(n)
@@ -136,7 +132,6 @@ final class Actor3D {
     init?(_ name: String, yaw a: CGFloat) {
         if Actor3D.templates[name] == nil {
             Actor3D.templates[name] = try? Entity.load(named: name)
-            Actor3D.recent.append(name)
         }
         guard let t = Actor3D.templates[name], let cs = ClipSet.get(name) else { return nil }
         let body = t.clone(recursive: true)

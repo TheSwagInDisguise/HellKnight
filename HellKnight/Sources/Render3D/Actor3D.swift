@@ -64,9 +64,12 @@ final class Actor3D {
     var lift: Float = 0
 
     private let model: ModelEntity
-    /// Stands in for the body during colour flashes. Swapping the body's own materials doesn't reliably undo.
-    private var twin: ModelEntity?
-    private let flashBody: Entity
+    /// Stand-ins for the body during colour flashes, one for each look, made the first time it is needed.
+    /// A body that has been drawn never has its materials swapped: that doesn't reliably undo, and RealityKit's drawing
+    /// thread has crashed reading a material's constants.
+    private var twins: [String: (whole: Entity, skin: ModelEntity)] = [:]
+    private var twin: (whole: Entity, skin: ModelEntity)?
+    private let mold: Entity
     private let clips: ClipSet
     private let rest: [Transform]
     private let restModel: [simd_quatf]       // each joint's rest rotation in model space
@@ -138,9 +141,7 @@ final class Actor3D {
         let body = t.clone(recursive: true)
         guard let m = Actor3D.skinned(body) else { return nil }
         model = m
-        flashBody = t.clone(recursive: true)
-        flashBody.isEnabled = false
-        twin = Actor3D.skinned(flashBody)
+        mold = t
         clips = cs
         yaw = Float(a)
         rest = m.jointTransforms
@@ -184,7 +185,6 @@ final class Actor3D {
             return nil
         }
         entity.addChild(body)
-        entity.addChild(flashBody)
     }
 
     /// Burns a model's glow map, kept as a grey mask, in a colour of the game's choosing.
@@ -272,7 +272,9 @@ final class Actor3D {
             lastAlpha = alpha
             if alpha > 0.985 { entity.components.remove(OpacityComponent.self) } else { entity.components.set(OpacityComponent(opacity: alpha)) }
         }
-        let hit = plain ? 0 : Int(min(1, max(0, s.colorBlendFactor)) * 8)
+        // Three strengths are enough to read as a fade, and keep the number of looks small.
+        let blend = min(1, max(0, s.colorBlendFactor))
+        let hit = plain || blend < 0.125 ? 0 : (blend < 0.42 ? 2 : (blend < 0.8 ? 5 : 8))
         let f = plain ? 0 : max(pulse ? 5 : 0, hit, status == nil ? 0 : 2)
         let c = hit > 0 ? s.color : (pulse ? .white : status ?? .white)
         // Windups and burns redden the body but leave its own fire burning; bosses always keep theirs.
@@ -280,22 +282,37 @@ final class Actor3D {
         guard f != flash || (f > 0 && c != flashColor) else { return }
         flash = f
         flashColor = c
-        model.isEnabled = f == 0
-        flashBody.isEnabled = f > 0
-        guard f > 0 else { return }
-        twin?.model?.materials = base.map { b in
+        twin?.whole.isEnabled = false
+        twin = f > 0 ? look(c, f, keep: keep) : nil
+        twin?.skin.jointTransforms = model.jointTransforms
+        twin?.whole.isEnabled = true
+        model.isEnabled = twin == nil
+    }
+
+    private func look(_ c: UIColor, _ f: Int, keep: Bool) -> (whole: Entity, skin: ModelEntity)? {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let key = "\(f) \(keep) \(Int(r * 32)) \(Int(g * 32)) \(Int(b * 32))"
+        if let t = twins[key] { return t }
+        let whole = mold.clone(recursive: true)
+        guard let skin = Actor3D.skinned(whole) else { return nil }
+        let k = CGFloat(f) / 8
+        skin.model?.materials = base.map { b in
             guard var p = b as? PhysicallyBasedMaterial else { return b }
             if keep {
-                let k = CGFloat(f) / 8
                 p.baseColor.tint = Paint.mix(.white, c, 0.35 + 0.5 * k)
                 p.emissiveIntensity *= 1 + 1.2 * Float(k)
                 return p
             }
             // The colour is added on top of the texture, so a dim one lights the body up without wiping out its detail.
             // Its strength has to be in the colour: a low emissiveIntensity still came out solid white.
-            p.emissiveColor.color = Paint.mix(.black, c, 0.42 * CGFloat(f) / 8)
+            p.emissiveColor.color = Paint.mix(.black, c, 0.42 * k)
             return p
         }
+        whole.isEnabled = false
+        entity.addChild(whole)
+        twins[key] = (whole, skin)
+        return (whole, skin)
     }
 
     /// The 2D animator owns timing, so hit-stop, attack speed and windups carry over exactly.
@@ -395,7 +412,7 @@ final class Actor3D {
         }
         out[rootJoint].translation += parentModel[rootJoint].inverse.act(curOff)
         model.jointTransforms = out
-        if flash > 0 { twin?.jointTransforms = out }
+        twin?.skin.jointTransforms = out
     }
     private var lastPhase: Float = 0
 
@@ -414,7 +431,7 @@ final class Actor3D {
             m.model?.materials = base.map { _ in UnlitMaterial(color: c) }
             m.jointTransforms = model.jointTransforms
             m.isEnabled = true
-            if e.children.count > 1 { e.children[1].removeFromParent() }      // the flash copy
+            for t in Array(e.children).dropFirst() { t.removeFromParent() }      // the flash copies
             m.components.set(DynamicLightShadowComponent(castsShadow: false))
         }
         return e

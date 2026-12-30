@@ -310,9 +310,9 @@ final class Stage3D {
             board(p.body, at: { [weak p] in p?.position ?? .zero }, alive: { [weak p] in p?.parent != nil })
             return
         }
-        actorRoot.addChild(a.entity)
         a.isPlayer = true
         if let g = glow { a.ignite(g, mask: "glow_" + Stage3D.knight(p.weapon)) }
+        actorRoot.addChild(a.entity)
         actors[ObjectIdentifier(p)] = a
     }
 

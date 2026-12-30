@@ -103,9 +103,12 @@ enum Paint {
 
 /// A flat ground sprite (slash, telegraph, sigil, splatter) mirrored as a 3D quad.
 final class Flat {
-    let entity = ModelEntity(mesh: Paint.ground, materials: [])
+    let entity = Entity()
+    /// Replaced whole when the look changes, so nothing being drawn has its material swapped.
+    private var quad: ModelEntity?
     private weak var node: SKSpriteNode?
     private var key = ""
+    private var shownAlpha: CGFloat = -1
     private let lift: CGFloat
     private(set) var gone = false
 
@@ -142,7 +145,10 @@ final class Flat {
             var tint = n.texture == nil ? n.color.withAlphaComponent(1) : Paint.mix(.white, n.color, n.colorBlendFactor)
             // Stains and floor markings aren't lights: hold them down to the level of the lit stone.
             if n.texture != nil && n.blendMode != .add && n.zPosition < 1.5 { tint = Paint.mix(tint, .black, 0.55) }
-            entity.model?.materials = [Paint.material(texture: n.texture, tint: tint, add: n.blendMode == .add)]
+            let q = ModelEntity(mesh: Paint.ground, materials: [Paint.material(texture: n.texture, tint: tint, add: n.blendMode == .add)])
+            quad?.removeFromParent()
+            entity.addChild(q)
+            quad = q
         }
         let mid = CGPoint(x: (0.5 - n.anchorPoint.x) * n.size.width, y: (0.5 - n.anchorPoint.y) * n.size.height)
         // `size` already includes the node's own scale, so undo it before converting.
@@ -151,13 +157,18 @@ final class Flat {
         entity.orientation = Ground.yaw(rot)
         let pw = n.xScale == 0 ? 0 : sx / n.xScale, ph = n.yScale == 0 ? 0 : sy / n.yScale
         entity.scale = SIMD3(max(0.001, Float(abs(n.size.width * pw)) * Ground.scale), 1, max(0.001, Float(abs(n.size.height * ph)) * Ground.scale))
-        entity.components.set(OpacityComponent(opacity: Float(min(1, alpha))))
+        let shows = min(1, alpha)
+        if abs(shows - shownAlpha) > 0.004 {
+            shownAlpha = shows
+            entity.components.set(OpacityComponent(opacity: Float(shows)))
+        }
     }
 }
 
 /// An upright sprite standing in the 3D room, for anything that has no model yet.
 final class Board {
-    let entity = ModelEntity(mesh: Paint.upright, materials: [])
+    let entity = Entity()
+    private var quad: ModelEntity?
     let alive: () -> Bool
     private weak var node: SKSpriteNode?
     private let ground: () -> CGPoint
@@ -184,7 +195,10 @@ final class Board {
                 m.blending = .transparent(opacity: .init(scale: 1, texture: .init(r)))
                 m.opacityThreshold = 0.35
             }
-            entity.model?.materials = [m]
+            let q = ModelEntity(mesh: Paint.upright, materials: [m])
+            quad?.removeFromParent()
+            entity.addChild(q)
+            quad = q
         }
         let w = abs(n.size.width), h = abs(n.size.height)
         let flip: Float = n.xScale < 0 ? -1 : 1

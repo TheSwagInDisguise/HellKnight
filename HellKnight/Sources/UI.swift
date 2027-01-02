@@ -613,15 +613,29 @@ final class HUD: SKNode {
                 boonRow.addChild(ic)
                 x += 30
             }
-            // The rest would run across the fight: a number here, the full list on the pause screen.
-            let more = run.passives.count + run.duos.count + run.relics.count
-            if more > 0 {
-                let disc = SKSpriteNode(texture: Tex.medallion(12), size: CGSize(width: 28, height: 28))
-                disc.position = CGPoint(x: x + 2, y: 0)
-                let l = makeLabel("+\(more)", size: 12, color: Ink.bone, font: Font.heavy)
-                l.zPosition = 0.1
-                disc.addChild(l)
-                boonRow.addChild(disc)
+            for p in Passive.allCases where run.passives[p] != nil {
+                let ic = SKSpriteNode(texture: Tex.icon(.boon(p.patron)), size: CGSize(width: 20, height: 20))
+                ic.position = CGPoint(x: x, y: 0)
+                ic.alpha = 0.85
+                boonRow.addChild(ic)
+                x += 22
+            }
+            for d in run.duos {
+                for (k, p) in d.pair.enumerated() {
+                    let ic = SKSpriteNode(texture: Tex.icon(.boon(p)), size: CGSize(width: 18, height: 18))
+                    ic.position = CGPoint(x: x + CGFloat(k) * 11, y: k == 0 ? 3 : -3)
+                    ic.zPosition = CGFloat(k) * 0.1
+                    boonRow.addChild(ic)
+                }
+                x += 34
+            }
+            for rel in run.relics {
+                let ic = SKSpriteNode(texture: Tex.icon(.relic), size: CGSize(width: 22, height: 22))
+                ic.color = rel.color
+                ic.colorBlendFactor = 0.3
+                ic.position = CGPoint(x: x + 2, y: 0)
+                boonRow.addChild(ic)
+                x += 24
             }
         }
     }
@@ -648,7 +662,7 @@ final class HUD: SKNode {
 
     func flashHurt() {
         hurt.removeAllActions()
-        hurt.alpha = Settings.calmFlashes ? 0.1 : 0.35
+        hurt.alpha = 0.35
         hurt.run(.fadeOut(withDuration: 0.35))
     }
 

@@ -115,8 +115,7 @@ final class Actor3D {
     /// Loads models ahead of the fight so nothing hitches mid-swing, and lets go of the ones this room can't use.
     /// Holding on to recent rooms' models would shorten the wait at a door, but RealityKit's drawing thread then reads
     /// freed materials: the game crashed in 7 of about 13 robot games that did it, and in none of 7 that did not.
-    /// `edge` is the colour bodies burn away in.
-    static func preload(_ names: [String], edge: SIMD3<Float>) {
+    static func preload(_ names: [String]) {
         for (n, t) in templates where !names.contains(n) {
             Stage3D.shared?.keep(t)
             templates[n] = nil
@@ -125,18 +124,7 @@ final class Actor3D {
             templates[n] = try? Entity.load(named: n)
             _ = ClipSet.get(n)
         }
-        for t in ashes.values { Stage3D.shared?.keep(t) }
-        ashes = [:]
-        // The flame-bodied ones are lit by the game and simply go out.
-        for n in names where !n.hasPrefix("knight") && n != "wisp" && n != "totem" {
-            guard let e = templates[n]?.clone(recursive: true), let m = skinned(e), let own = m.model?.materials,
-                  let burning = Living.dissolving(own, edge: edge) else { continue }
-            m.model?.materials = burning
-            ashes[n] = e
-        }
     }
-    /// A second copy of each body whose surface can burn away, made while the room loads.
-    private static var ashes: [String: Entity] = [:]
 
     static func skinned(_ e: Entity) -> ModelEntity? {
         if let m = e as? ModelEntity, !m.jointNames.isEmpty { return m }
@@ -196,43 +184,6 @@ final class Actor3D {
             return nil
         }
         entity.addChild(body)
-        if let a = Actor3D.ashes[name]?.clone(recursive: true), let s = Actor3D.skinned(a) {
-            a.isEnabled = false
-            entity.addChild(a)
-            ash = (a, s)
-        }
-    }
-
-    private var ash: (whole: Entity, skin: ModelEntity)?
-    private var gone: Float = 0
-    private var coming: Float = 0
-    private var burning = false
-
-    /// The body draws itself together as it appears. It can hurt and be hurt from the first frame, so this is quick.
-    func arrive() { if ash != nil { coming = 0.35; gone = 1 } }
-
-    /// `over`: how long the dead body has, in seconds; nil while it lives.
-    func fade(_ over: Float?, _ dt: Float) {
-        if let o = over {
-            gone = max(0, min(1, (deathClock / o - 0.42) / 0.55))
-        } else {
-            coming = max(0, coming - dt)
-            gone = coming / 0.35
-        }
-        guard let a = ash, burning != (gone > 0.002) else { return }
-        burning.toggle()
-        if burning {
-            twin?.whole.isEnabled = false
-            a.skin.jointTransforms = model.jointTransforms
-            model.isEnabled = false
-            entity.components.remove(OpacityComponent.self)
-            lastAlpha = 1
-        } else {
-            twin = nil
-            flash = 0
-            model.isEnabled = true
-        }
-        a.whole.isEnabled = burning
     }
 
     /// Burns a model's glow map, kept as a grey mask, in a colour of the game's choosing.
@@ -288,8 +239,7 @@ final class Actor3D {
         entity.position = Ground.p(shown) + SIMD3(0, lift, 0)
         let lean = max(-0.11, min(0.11, heft.x * 0.020)), bank = max(-0.09, min(0.09, heft.y * 0.018))
         entity.orientation = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: lean, axis: [0, 0, -1]) * simd_quatf(angle: -bank, axis: [1, 0, 0])
-        // Living.metal reads how far a body has burnt from this squash; 3% is too little to see.
-        entity.scale = SIMD3(1, 1 - 0.03 * (burning ? gone : 0), 1) * size
+        entity.scale = SIMD3(repeating: size)
     }
 
     private func sway(turn: Float, _ dt: Float) {
@@ -317,7 +267,6 @@ final class Actor3D {
 
     /// Mirrors the sprite's alpha and its colour flashes (hit white, windup red).
     func show(alpha: Float, tint s: SKSpriteNode, pulse: Bool = false, plain: Bool = false, status: UIColor? = nil) {
-        if burning { return }
         if abs(alpha - lastAlpha) > 0.01 {
             lastAlpha = alpha
             if alpha > 0.985 { entity.components.remove(OpacityComponent.self) } else { entity.components.set(OpacityComponent(opacity: alpha)) }
@@ -325,8 +274,7 @@ final class Actor3D {
         // Three strengths are enough to read as a fade, and keep the number of looks small.
         let blend = min(1, max(0, s.colorBlendFactor))
         let hit = plain || blend < 0.125 ? 0 : (blend < 0.42 ? 2 : (blend < 0.8 ? 5 : 8))
-        var f = plain ? 0 : max(pulse ? 5 : 0, hit, status == nil ? 0 : 2)
-        if Settings.calmFlashes { f = min(f, 2) }
+        let f = plain ? 0 : max(pulse ? 5 : 0, hit, status == nil ? 0 : 2)
         let c = hit > 0 ? s.color : (pulse ? .white : status ?? .white)
         // Windups and burns redden the body but leave its own fire burning; bosses always keep theirs.
         let keep = keepsGlow || (hit == 0 && !pulse)
@@ -464,7 +412,6 @@ final class Actor3D {
         out[rootJoint].translation += parentModel[rootJoint].inverse.act(curOff)
         model.jointTransforms = out
         twin?.skin.jointTransforms = out
-        if burning { ash?.skin.jointTransforms = out }
     }
     private var lastPhase: Float = 0
 

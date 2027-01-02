@@ -52,7 +52,6 @@ extension GameScene {
     @discardableResult
     func addLight(at p: CGPoint, height: CGFloat, radius: CGFloat, color: UIColor, alpha: CGFloat, flicker: Bool = false) -> GroundLight {
         let l = makeLight(radius: radius, color: color, alpha: alpha)
-        l.wavers = flicker
         l.stand(p, height)
         if flicker {
             let lo = alpha * 0.75
@@ -65,8 +64,7 @@ extension GameScene {
     }
 
     /// A short burst of light (hits, explosions, casts).
-    func flashLight(at p: CGPoint, radius: CGFloat, color: UIColor, alpha full: CGFloat = 0.9, duration: CGFloat = 0.25) {
-        let alpha = Settings.calmFlashes ? full * 0.3 : full
+    func flashLight(at p: CGPoint, radius: CGFloat, color: UIColor, alpha: CGFloat = 0.9, duration: CGFloat = 0.25) {
         let l = makeLight(radius: radius, color: color, alpha: alpha)
         l.stand(p, 30)
         l.run(.sequence([.fadeOut(withDuration: TimeInterval(duration)), .removeFromParent()]))

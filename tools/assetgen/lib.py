@@ -313,24 +313,6 @@ class Mesh:
         bm.free()
         return self.add(P, F, mat, w)
 
-    def slab(self, poly, z, mat, drop=.13, round_=.022, chip=.006):
-        """A flat-topped paving stone with any outline (counter-clockwise), its edges rounded and a little chipped."""
-        c = np.mean([v3(*p, 0) for p in poly], 0)
-        ring = []
-        for p, q in zip(poly, poly[1:] + poly[:1]):
-            p, q = v3(*p, 0), v3(*q, 0)
-            n = max(1, int(np.linalg.norm(q - p) / .22))
-            for i in range(n):
-                v = p + (q - p) * i / n
-                ring.append(v + (c - v) * (self.rng.uniform(0, chip) / max(.05, np.linalg.norm(c - v))))
-        P, k = [], len(ring)
-        for inset, dz in ((0, -drop), (0, -round_), (round_ * .35, -round_ * .3), (round_, 0)):
-            for v in ring:
-                P.append(v + (c - v) * (inset / max(.05, np.linalg.norm(c - v))) + v3(0, 0, z + dz))
-        F = [[r * k + i, r * k + (i + 1) % k, (r + 1) * k + (i + 1) % k, (r + 1) * k + i] for r in range(3) for i in range(k)]
-        F.append([3 * k + i for i in range(k)])
-        return self.add(P, F, mat)
-
     def quad(self, pts, mat, w=None):
         return self.add(pts, [list(range(len(pts)))], mat, w)
 
@@ -367,18 +349,6 @@ class Mesh:
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
         bm.to_mesh(me)
         bm.free()
-        return ob
-
-    @staticmethod
-    def level(ob):
-        """Shading normals follow the big faces, so a bevelled slab is flat on top instead of shaded like a cushion."""
-        bpy.context.view_layer.objects.active = ob
-        ob.select_set(True)
-        w = ob.modifiers.new('level', 'WEIGHTED_NORMAL')
-        w.keep_sharp = True
-        w.weight = 90
-        bpy.ops.object.modifier_apply(modifier='level')
-        ob.select_set(False)
         return ob
 
 
@@ -444,7 +414,6 @@ SURF = {
     'blackiron': dict(a=0x231d1d, b=0x4d4140, r=(.38, .62), m=.9, n=10, bump=.5, edge=0x94796a, em=1, wear=.8, dirt=.8),
     'kingsteel': dict(a=0x1d2147, b=0x424b8e, r=(.26, .46), m=.95, n=11, bump=.25, edge=0x98a2e0, em=1, wear=.8, dirt=.7),
     'silver':   dict(a=0x5c5a72, b=0xa8a6c4, r=(.24, .42), m=1, n=15, bump=.15, edge=0xe8e6ff, em=1, wear=.8, dirt=.9),
-    'coldsilver': dict(a=0x4e525c, b=0x9298a6, r=(.38, .58), m=1, n=15, bump=.15, edge=0xd6dbe8, em=1, wear=.7, dirt=1),
     'nightcloth': dict(a=0x12122e, b=0x2b2d62, r=(.7, .9), m=0, n=36, bump=.5, edge=0x3c3e78, em=0, wear=.5, dirt=.5),
     'greenglow': dict(a=0x0a2000, b=0x103000, r=(.4, .5), m=0, n=5, bump=0, glow=0x55d828, gs=1),
     'pinkglow': dict(a=0x200014, b=0x300020, r=(.4, .5), m=0, n=5, bump=0, glow=0xf02ca0, gs=1),
@@ -454,8 +423,8 @@ SURF = {
     'soulhot':  dict(a=0x050505, b=0x0a0a0a, r=(.9, .95), m=0, n=4, bump=0, glow=0xffffff, gs=1),
     'bloodpool': dict(a=0x2a0204, b=0x5c060a, r=(.10, .22), m=0, n=6, bump=.15, glow=0x6a0408, gs=1),
     # Ossuary Wastes
-    'mossstone': dict(a=0x282b1f, b=0x565a40, r=(.66, .92), m=0, n=3.0, bump=1, edge=0x8a8c68, em=0, wear=.45, dirt=1, crack=1.5),
-    'mossstonelt': dict(a=0x3b3f2e, b=0x75775a, r=(.64, .9), m=0, n=3.6, bump=.9, edge=0xacac88, em=0, wear=.5, dirt=1, crack=1.2),
+    'mossstone': dict(a=0x24271d, b=0x54573f, r=(.62, .9), m=0, n=3.0, bump=1, edge=0x8a8c68, em=0, wear=.45, dirt=1, crack=1.5),
+    'mossstonelt': dict(a=0x34382a, b=0x6c6e52, r=(.6, .88), m=0, n=3.6, bump=.9, edge=0xa6a680, em=0, wear=.5, dirt=1, crack=1.2),
     'gravedirt': dict(a=0x0d0f09, b=0x1f2116, r=(.9, .98), m=0, n=9, bump=.7, dirt=.4),
     'root':     dict(a=0x1c140c, b=0x43331f, r=(.8, .95), m=0, n=18, bump=.8, edge=0x6c5638, em=0, wear=.4, dirt=.7),
     'mossrug':  dict(a=0x10190f, b=0x29402a, r=(.88, .98), m=0, n=22, bump=.6, edge=0x4a6440, em=0, wear=.5, dirt=.95),
@@ -466,53 +435,17 @@ SURF = {
     'gravelight': dict(a=0x070c06, b=0x101a0e, r=(.7, .9), m=0, n=8, bump=1, glow=0x55d828, gs=1, molten=7, hot0=0x0c4a10, hot1=0x48c422),
     'soulflame': dict(a=0x040804, b=0x040804, r=(.9, .9), m=0, n=5, bump=0, glow=0x58d82a, gs=1),
     # Abyssal Throne
-    'nightstone': dict(a=0x151926, b=0x2c3245, r=(.58, .84), m=0, n=2.4, bump=.4, edge=0x5c6784, em=0, wear=.45, dirt=.8, crack=.9),
-    'nightstonelt': dict(a=0x272d3d, b=0x4c566e, r=(.54, .8), m=0, n=2.8, bump=.4, edge=0x8792b0, em=0, wear=.5, dirt=.8, crack=.8),
+    'nightstone': dict(a=0x14141f, b=0x2d2c42, r=(.16, .36), m=.1, n=2.4, bump=.25, edge=0x6c6a94, em=0, wear=.5, dirt=.6, crack=.7),
+    'nightstonelt': dict(a=0x222134, b=0x434160, r=(.18, .38), m=.1, n=2.8, bump=.25, edge=0x8a88b6, em=0, wear=.5, dirt=.6, crack=.6),
     'voidmortar': dict(a=0x05050c, b=0x0e0e1a, r=(.8, .95), m=0, n=9, bump=.3, dirt=.4),
     'kingiron': dict(a=0x1a1b2c, b=0x3c3e5c, r=(.32, .55), m=.9, n=14, bump=.3, edge=0x9698c8, em=1, wear=.7, dirt=.7),
-    'nightrug': dict(a=0x150b24, b=0x371d58, r=(.9, .98), m=0, n=22, bump=.4, edge=0x573a80, em=0, wear=.4, dirt=.9),
+    'nightrug': dict(a=0x0d0c22, b=0x24225a, r=(.85, .97), m=0, n=22, bump=.5, edge=0x4a4890, em=0, wear=.5, dirt=.9),
     'voidpool': dict(a=0x06040f, b=0x120c26, r=(.3, .6), m=0, n=2.2, bump=.5, glow=0x7a50ff, gs=1, molten=1.1, vein=.24, hot0=0x260c78, hot1=0x7a48ff),
     'starlight': dict(a=0x05040c, b=0x0e0a1e, r=(.4, .7), m=0, n=8, bump=.4, glow=0x7a50ff, gs=1, molten=6, hot0=0x200a68, hot1=0x7446f4),
     'voidflame': dict(a=0x06040c, b=0x06040c, r=(.9, .9), m=0, n=5, bump=0, glow=0x7c54ff, gs=1),
-    # Underfoot. Darker and quieter than the walls, and never shiny except where it is meant to be wet.
-    'flag':     dict(a=0x1b1817, b=0x332e2c, r=(.76, .94), m=0, n=2.6, bump=.35, edge=0x4c4440, em=0, wear=.3, dirt=.9, crack=.9),
-    'flaglt':   dict(a=0x211d1c, b=0x3c3633, r=(.74, .92), m=0, n=2.8, bump=.35, edge=0x564d47, em=0, wear=.3, dirt=.9, crack=.9),
-    'flagworn': dict(a=0x292422, b=0x453e39, r=(.62, .8), m=0, n=2.2, bump=.2, edge=0x5c524b, em=0, wear=.3, dirt=.8),
-    'flagwet':  dict(a=0x1b1817, b=0x332e2c, r=(.76, .94), m=0, n=2.6, bump=.3, edge=0x4c4440, em=0, wear=.3, dirt=.9, wet=.22),
-    'trimstone': dict(a=0x2c2826, b=0x504844, r=(.68, .88), m=0, n=3.4, bump=.4, edge=0x74685e, em=0, wear=.45, dirt=.9),
-    'inlay':    dict(a=0x24201f, b=0x453e3a, r=(.48, .68), m=.9, n=14, bump=.3, edge=0x7c7068, em=1, wear=.5, dirt=1),
-    'mossflag': dict(a=0x1d2017, b=0x383b2a, r=(.78, .95), m=0, n=2.4, bump=.4, edge=0x52553c, em=0, wear=.3, dirt=.95, crack=.9),
-    'mossflaglt': dict(a=0x232619, b=0x424531, r=(.76, .94), m=0, n=2.6, bump=.4, edge=0x5e6146, em=0, wear=.3, dirt=.95, crack=.9),
-    'mossflagworn': dict(a=0x2c2e20, b=0x4d4f39, r=(.66, .84), m=0, n=2.2, bump=.2, edge=0x666a4c, em=0, wear=.3, dirt=.85),
-    'mossflagwet': dict(a=0x1d2017, b=0x383b2a, r=(.78, .95), m=0, n=2.4, bump=.3, edge=0x52553c, em=0, wear=.3, dirt=.95, wet=.2),
-    'mosstrim': dict(a=0x32352a, b=0x5c5e48, r=(.7, .9), m=0, n=3.2, bump=.5, edge=0x7c7e62, em=0, wear=.45, dirt=.95),
-    'nightflag': dict(a=0x0e121b, b=0x1e2531, r=(.68, .88), m=0, n=2.0, bump=.22, edge=0x333d50, em=0, wear=.3, dirt=.85, crack=.6),
-    'nightflaglt': dict(a=0x121722, b=0x252d3b, r=(.66, .86), m=0, n=2.2, bump=.22, edge=0x3c475c, em=0, wear=.3, dirt=.85, crack=.6),
-    'nightflagworn': dict(a=0x1a202d, b=0x303a4a, r=(.56, .74), m=0, n=1.8, bump=.15, edge=0x465268, em=0, wear=.3, dirt=.75),
-    'nightflagwet': dict(a=0x0e121b, b=0x1e2531, r=(.68, .88), m=0, n=2.0, bump=.2, edge=0x333d50, em=0, wear=.3, dirt=.85, wet=.16),
-    'nighttrim': dict(a=0x202737, b=0x3c4659, r=(.6, .8), m=0, n=2.8, bump=.3, edge=0x66738e, em=0, wear=.45, dirt=.85),
-    'oldgold':  dict(a=0x3d2f17, b=0x86693a, r=(.42, .62), m=1, n=15, bump=.2, edge=0xc2a266, em=1, wear=.6, dirt=1),
-    # Leaded glass and woven rugs: flat clear colours, so the pattern reads from across a room
-    'panedim':  dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0x46160a, gs=1),
-    'pane':     dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0x8c360c, gs=1),
-    'panehot':  dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0xe07a24, gs=1),
-    'mosspanedim': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x1c3416, gs=1),
-    'mosspane': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x366a22, gs=1),
-    'mosspanehot': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x86cc4c, gs=1),
-    'nightpanedim': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0x1e1a4c, gs=1),
-    'nightpane': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0x4a32a4, gs=1),
-    'nightpanehot': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0xa494f0, gs=1),
-    'rugbright': dict(a=0x50100f, b=0x86201a, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
-    'rugpale':  dict(a=0x54391e, b=0x7e5e34, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
-    'mossrugbright': dict(a=0x2c4a26, b=0x466c3a, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
-    'mossrugpale': dict(a=0x525038, b=0x7c7854, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
-    'nightrugbright': dict(a=0x2c1a50, b=0x452a76, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
-    'nightrugpale': dict(a=0x4e5468, b=0x767e94, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
-    # Distant ruins: one grey, tinted by the game for each realm
-    'ruin':     dict(a=0x6a6a6a, b=0xa8a8a8, r=(.9, .98), m=0, n=2.6, bump=.8, edge=0xc8c8c8, em=0, wear=.3, dirt=1, crack=.8),
     # Cinder Halls
-    'basalt': dict(a=0x23201f, b=0x48413e, r=(.66, .9), m=0, n=3.2, bump=.9, edge=0x7f7064, em=0, wear=.5, dirt=.95, crack=1.6),
-    'basaltlt': dict(a=0x34302e, b=0x645a54, r=(.62, .88), m=0, n=3.6, bump=.8, edge=0x9c8c7e, em=0, wear=.55, dirt=.95, crack=1.2),
+    'basalt':   dict(a=0x2a2422, b=0x57493f, r=(.6, .88), m=0, n=3.2, bump=.9, edge=0x8d7763, em=0, wear=.55, dirt=.95, crack=1.6),
+    'basaltlt': dict(a=0x3a302b, b=0x6d5b4d, r=(.55, .85), m=0, n=3.6, bump=.8, edge=0xa58c74, em=0, wear=.6, dirt=.95, crack=1.2),
     'mortar':   dict(a=0x0d0a09, b=0x1b1512, r=(.9, .98), m=0, n=9, bump=.6, dirt=.4),
     'iron':     dict(a=0x1a1716, b=0x3a2f2a, r=(.45, .72), m=.85, n=15, bump=.4, edge=0x7d6c5f, em=1, wear=.7, dirt=.8),
     'clay':     dict(a=0x4f2a19, b=0x8b4e2d, r=(.5, .75), m=0, n=8, bump=.4, edge=0xc78a5e, em=0, wear=.6, dirt=.9),
@@ -588,11 +521,6 @@ def get_surface(name):
         crack = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(vor, .004, .028)), gate)
         col = N.mix(N.math('MULTIPLY', crack, .85), col, lin(0x0b0807))
         height = N.math('SUBTRACT', height, N.math('MULTIPLY', crack, .8))
-    if d.get('wet'):        # water standing in the low places: dark, smooth and mirror-flat
-        pool = N.ramp(N('ShaderNodeTexNoise', {'Vector': co, 'Scale': .9, 'Detail': 3.0, 'Distortion': .6}).outputs[0], .50, .56)
-        col = N.mix(N.math('MULTIPLY', pool, .5), col, lin(0x050608))
-        rough = N.mixf(pool, rough, d['wet'])
-        height = N.mixf(pool, height, .5)
     # Grime gathers in cavities, edges get rubbed bright: this is the shared look.
     ao = N('ShaderNodeAmbientOcclusion', {'Distance': .09}, samples=5, only_local=True).outputs['AO']
     cav = N.math('MULTIPLY', N.math('SUBTRACT', 1.0, N.ramp(ao, .35, .95)), d.get('dirt', .5))
@@ -696,7 +624,7 @@ def bake(ob, name, size, outdir, ao_dist=.35, samples=8, glow=True):
                     x = float(src or 0)
                     e.default_value = (x, x, x, 1)
                 t.links.new(k['emit'].outputs[0], k['out'].inputs['Surface'])
-        sc.cycles.samples = samples if ch != 'ao' else 16
+        sc.cycles.samples = samples if ch != 'ao' else 4
         bpy.ops.object.bake(type={'normal': 'NORMAL', 'ao': 'AO'}.get(ch, 'EMIT'))
         p = os.path.join(outdir, f'{name}_{ch}.png')
         im.filepath_raw = p

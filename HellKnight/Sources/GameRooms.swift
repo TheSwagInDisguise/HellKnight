@@ -54,8 +54,7 @@ extension GameScene {
         case .rest: template = Layouts.rest
         case .altar: template = Layouts.altar
         }
-        // The slice shot always uses the same hall, so 2D and 3D can be compared side by side.
-        let slice = shot == "slice"
+        let slice = sameHall
         room = Room(template: slice ? Layouts.combat[0] : template, type: type, mirror: !slice && Fate.chance(0.5))
         resetLights()
         waves = type == .combat && shot == nil ? generateWaves() : []
@@ -498,7 +497,7 @@ extension GameScene {
             r += 1
         }
         let mid = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
-        if room.cellAt(mid) == .floor && room.type != .shop && stage?.emblems.contains(where: { $0.distance(to: mid) < 200 }) != true {
+        if room.cellAt(mid) == .floor && room.type != .shop {
             let rune = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 300, height: 300))
             rune.position = mid
             rune.color = pal.accent
@@ -833,11 +832,6 @@ extension GameScene {
         }
         flashLight(at: pos, radius: 260, color: Ink.blood, alpha: 0.8, duration: 0.5)
         burst(at: pos, color: Ink.blood, count: 10, speed: 140)
-        if let s = stage?.sparks {
-            let big = e.isLarge
-            s.emit(.ember, at: pos, height: 30, color: e.deathColor, count: big ? 34 : 12, speed: big ? 120 : 55, size: 6, life: big ? 1.1 : 0.6)
-            s.emit(.dust, at: pos, height: 4, color: UIColor(hex: 0x6a6048), count: big ? 14 : 6, speed: big ? 260 : 130, size: big ? 40 : 26, life: 0.45)
-        }
         splat(at: pos, size: k == .boss ? 200 : 70, color: Ink.black, alpha: 0.7, fade: 6)
         if let b = e as? Boss {
             boss = b

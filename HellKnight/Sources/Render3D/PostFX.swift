@@ -10,17 +10,6 @@ final class PostFX {
         var bloom: Float = 0.75
         var vignette: Float = 0.28
         var contrast: Float = 0.22
-        // Where the camera stands, so each pixel can be put back in the room. w: clock, half width and height of the view, unused.
-        var eye = SIMD4<Float>.zero
-        var right = SIMD4<Float>.zero
-        var up = SIMD4<Float>.zero
-        var fwd = SIMD4<Float>.zero
-        /// The room's outline on the ground: min x, min z, max x, max z.
-        var box = SIMD4<Float>.zero
-        /// Colour and thickness of the mist; no thickness, no mist.
-        var fog = SIMD4<Float>.zero
-        /// From the projection: how depth turns into distance.
-        var depth = SIMD4<Float>.zero
     }
 
     var params = Params()
@@ -83,12 +72,7 @@ final class PostFX {
         }
         guard let half = half, let blurred = blurred else { return passthrough(ctx) }
         var p = params
-        let far = ctx.sourceDepthTexture
-        let plain = far.textureType == .type2D && far.width == src.width && far.height == src.height
-        if !plain { p.fog.w = 0 }
-        let proj = ctx.projection
-        p.depth = SIMD4(proj.columns.2.z, proj.columns.3.z, 0, 0)
-        if p.bloom > 0, let e = ctx.commandBuffer.makeComputeCommandEncoder() {
+        if let e = ctx.commandBuffer.makeComputeCommandEncoder() {
             e.setComputePipelineState(bright)
             e.setTexture(src, index: 0)
             e.setTexture(half, index: 1)
@@ -96,13 +80,12 @@ final class PostFX {
             dispatch(e, w, h, bright)
             e.endEncoding()
         }
-        if p.bloom > 0 { blur.encode(commandBuffer: ctx.commandBuffer, sourceTexture: half, destinationTexture: blurred) }
+        blur.encode(commandBuffer: ctx.commandBuffer, sourceTexture: half, destinationTexture: blurred)
         if let e = ctx.commandBuffer.makeComputeCommandEncoder() {
             e.setComputePipelineState(composite)
             e.setTexture(src, index: 0)
             e.setTexture(blurred, index: 1)
             e.setTexture(dst, index: 2)
-            e.setTexture(plain ? far : nil, index: 3)
             e.setBytes(&p, length: MemoryLayout<Params>.stride, index: 0)
             dispatch(e, dst.width, dst.height, composite)
             e.endEncoding()

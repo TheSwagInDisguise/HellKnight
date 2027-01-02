@@ -4,7 +4,7 @@
 Assets: knight, imp, archer, brute, wisp, priest, gorrath, vexis, malphor, knight_pike, knight_fists, and the room kits
 """
 import argparse, os, sys, time
-from PIL import Image, ImageFilter
+from PIL import Image
 from lib import *
 import knight, imp, cinder, foes, foes2, bosses, realms
 
@@ -12,20 +12,12 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../HellKnight
 
 
 def finish(files, size):
-    """The AO bake is painted into the albedo, cool and not quite to black; maps become JPEG to save space.
-
-    Roughness and metalness carry no fine detail, so they are kept at half size: that is a third less memory a model."""
+    """AO is folded lightly into albedo (RealityKit has no AO-only channel we rely on); maps become JPEG to save space."""
     out = {}
     for ch, p in files.items():
         im = Image.open(p).convert('RGB' if ch in ('color', 'normal', 'glow') else 'L')
         if ch == 'ao':
             continue
-        if ch == 'color' and 'ao' in files:
-            ao = np.asarray(Image.open(files['ao']).convert('L').filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(size / 1024)), float) / 255
-            shade = (1 - AO * (1 - np.clip(ao * 1.15, 0, 1)))[..., None] ** np.array([1.0, 1.0, .88])
-            im = Image.fromarray((np.asarray(im, float) * shade).clip(0, 255).astype('uint8'))
-        if ch in ('rough', 'metal') or (ch == 'glow' and size > 1024):
-            im = im.resize((size // 2, size // 2), Image.LANCZOS)
         q = p[:-4] + '.jpg'
         im.save(q, quality=90 if ch in ('normal', 'color') else 85, subsampling=0)
         out[ch] = q
@@ -33,16 +25,15 @@ def finish(files, size):
 
 
 REUSE = False
-AO = .62         # how dark the deepest corner gets
 
 
 def maps(ob, name, size, work):
     """Bakes, or with --reuse picks up the maps of an earlier bake (UVs are deterministic)."""
     chans = ('color', 'normal', 'rough', 'metal', 'glow')
-    done = {c: os.path.join(work, f'{name}_{c}.png') for c in chans + ('ao',) if os.path.exists(os.path.join(work, f'{name}_{c}.png'))}
-    if REUSE and len(done) >= 5:
+    done = {c: os.path.join(work, f'{name}_{c}.jpg') for c in chans if os.path.exists(os.path.join(work, f'{name}_{c}.jpg'))}
+    if REUSE and len(done) >= 4:
         unwrap(ob, size)
-        return finish(done, size)
+        return done
     return finish(bake(ob, name, size, work), size)
 
 
@@ -64,7 +55,7 @@ def kit(parts, name, size, work):
     reset()
     obs = []
     for i, (k, make) in enumerate(parts.items()):
-        o = Mesh.level(make().object(k))
+        o = make().object(k)
         o.location = (i % 6 * 12, i // 6 * 12, 0)      # far apart so nothing occludes its neighbour
         o['piece'] = i
         a = o.data.attributes.new('piece', 'INT', 'FACE')

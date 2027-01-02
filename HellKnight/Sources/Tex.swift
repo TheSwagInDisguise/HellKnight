@@ -583,38 +583,6 @@ enum Tex {
         }
     }
 
-    /// The same ring as `slash`, strongest where the swing ends. `flip` is a swing the other way.
-    static func swoosh(arcDeg: Int, flip: Bool) -> SKTexture {
-        make("swoosh\(arcDeg)\(flip)", 128, 128) { c in
-            let a = CGFloat(arcDeg) * .pi / 180, n = 56
-            for i in 0..<n {
-                let k = (CGFloat(i) + 0.5) / CGFloat(n), lead = flip ? 1 - k : k
-                let t0 = -a / 2 + a * CGFloat(i) / CGFloat(n), t1 = t0 + a / CGFloat(n) * 1.04
-                let thick = 7 + 17 * lead
-                for (j, w) in [0.30, 0.25, 0.20].enumerated() {      // three layers soften the inside
-                    let path = CGMutablePath()
-                    path.addLines(between: arcPoints(64, 64, 56, t0, t1, steps: 2) + arcPoints(64, 64, 56 - thick * (1 - CGFloat(j) * 0.3), t1, t0, steps: 2))
-                    path.closeSubpath()
-                    fill(c, path, UIColor(white: 1, alpha: CGFloat(w) * pow(lead, 1.4)))
-                }
-            }
-        }
-    }
-
-    static func swooshEdge(arcDeg: Int, flip: Bool) -> SKTexture {
-        make("swooshEdge\(arcDeg)\(flip)", 128, 128) { c in
-            let a = CGFloat(arcDeg) * .pi / 180, n = 56
-            for i in 0..<n {
-                let k = (CGFloat(i) + 0.5) / CGFloat(n), lead = flip ? 1 - k : k
-                let t0 = -a / 2 + a * CGFloat(i) / CGFloat(n), t1 = t0 + a / CGFloat(n) * 1.04
-                let path = CGMutablePath()
-                path.addLines(between: arcPoints(64, 64, 56, t0, t1, steps: 2) + arcPoints(64, 64, 56 - 0.6 - 3.0 * lead, t1, t0, steps: 2))
-                path.closeSubpath()
-                fill(c, path, UIColor(white: 1, alpha: pow(lead, 2)))
-            }
-        }
-    }
-
     static func thrust() -> SKTexture {
         make("thrust", 128, 24) { c in
             fill(c, P([(0, 12), (24, 5), (128, 11), (128, 13), (24, 19)]), UIColor(white: 1, alpha: 0.4))

@@ -223,33 +223,17 @@ def os_pillar():
     return m
 
 
-def os_floor(seed, n=2.56, kind='plain'):
+def os_floor(seed, n=2.56):
     """Sunken flagstones with bones trodden into the dirt between them."""
-    m = floor(seed, n, kind)
+    m = floor(seed, n)
     r = m.rng
-    for k in range({'crack': 5, 'plain': 2, 'worn': 0}.get(kind, 1) if n > 2 else 1):
-        a, x, y = r.uniform(0, 6.28), r.uniform(-n * .4, n * .4), r.uniform(-n * .4, n * .25)
+    for k in range(5 if n > 2 else 2):
+        a, x, y = r.uniform(0, 6.28), r.uniform(-n * .4, n * .4), r.uniform(-n * .4, n * .4)
         d = v3(math.cos(a), math.sin(a), 0) * r.uniform(.10, .16)
-        p = v3(x, y, -.002)
+        p = v3(x, y, -.004)
         m.tube([p - d, p - d * .75, p + d * .75, p + d], [.026, .015, .015, .026], 'oldbone', seg=6)
-    if kind == 'crack' and n > 2:
+    if seed % 2 == 0:
         skull(m, (r.uniform(-n * .3, n * .3), r.uniform(-n * .3, n * .3), -.10), 1.0, r.uniform(0, 6))
-    return m
-
-
-def os_emblem():
-    """A wheel of long bones round a great skull, worn level with the floor."""
-    m = floor(24, kind='bare')
-    cinder.round_bed(m, 1.02)
-    m.slab([(.96 * math.cos(a), .96 * math.sin(a)) for a in np.linspace(0, 6.2832, 32, endpoint=False)], -.016, 'flagworn')
-    m.ring_cord([(.985 * math.cos(a), .985 * math.sin(a), -.006) for a in np.linspace(0, 6.2832, 44, endpoint=False)], .020, 'inlay', seg=5)
-    for k in range(14):
-        a = k * 2 * math.pi / 14
-        d = v3(math.cos(a), math.sin(a), 0)
-        m.tube([d * .40, d * .46, d * .80, d * .86], [.034, .019, .019, .036], 'oldbone', seg=7)
-        b = a + math.pi / 14
-        m.ball((.88 * math.cos(b), .88 * math.sin(b), -.004), (.034, .034, .024), 'oldbone', seg=7, rows=4)
-    skull(m, (0, 0, -.17), 2.3, -3 * math.pi / 4)
     return m
 
 
@@ -267,32 +251,34 @@ def os_banner():
 
 
 OS = {'basalt': 'mossstone', 'basaltlt': 'mossstonelt', 'mortar': 'gravedirt', 'coal': 'gravelight', 'lava': 'soulpool', 'flame': 'soulflame', 'redcloth': 'greencloth', 'rug': 'mossrug', 'gold': 'oldbrass',
-      'iron': 'rustiron', 'clay': 'bonepot', 'hexglow': 'greenglow', 'flag': 'mossflag', 'flaglt': 'mossflaglt', 'flagworn': 'mossflagworn', 'flagwet': 'mossflagwet', 'trimstone': 'mosstrim', 'inlay': 'rustiron', 'pane': 'mosspane', 'panedim': 'mosspanedim', 'panehot': 'mosspanehot', 'rugbright': 'mossrugbright', 'rugpale': 'mossrugpale'}
-OSSUARY_KIT = {**cinder.KIT, 'floor0': lambda: os_floor(21), 'floor1': lambda: os_floor(22), 'crack': lambda: os_floor(23, kind='crack'), 'worn': lambda: os_floor(25, kind='worn'),
-               'wet': lambda: os_floor(26, kind='wet'), 'trim': lambda: os_floor(29, kind='trim'), 'corner': lambda: os_floor(30, kind='corner'), 'emblem': os_emblem, 'cell0': lambda: os_floor(27, CELL), 'cell1': lambda: os_floor(28, CELL, 'crack'),
+      'iron': 'rustiron', 'clay': 'bonepot', 'hexglow': 'greenglow'}
+OSSUARY_KIT = {**cinder.KIT, 'floor0': lambda: os_floor(21), 'floor1': lambda: os_floor(22), 'floor2': lambda: os_floor(23), 'cell0': lambda: os_floor(27, CELL), 'cell1': lambda: os_floor(28, CELL),
                'wall0': lambda: os_wall(73, 'plain'), 'wall1': lambda: os_wall(74, 'charnel'), 'wall2': lambda: os_wall(75, 'niche'), 'wall3': lambda: os_wall(76, 'pilaster'), 'pillar': os_pillar}
 OSSUARY_PROPS = {**cinder.PROPS, **COMMON, 'banner': os_banner}
 
 # ---------------------------------------------------------------- Abyssal Throne: polished night, silver seams and captive starlight
 
 
-def ab_floor(seed, n=2.56, kind='plain'):
-    """Great blue-black slabs, close-jointed. Metal only in the borders and the emblem."""
-    return floor(seed, n, kind, grid=2 if n > 2 else 1)
-
-
-def ab_emblem():
-    """The King's star: cold silver in a ring of old gold."""
-    m = floor(24, kind='bare')
-    cinder.round_bed(m, 1.02)
-    m.slab([(.96 * math.cos(a), .96 * math.sin(a)) for a in np.linspace(0, 6.2832, 32, endpoint=False)], -.012, 'flagworn')
-    for R, w, mat in ((.985, .018, 'oldgold'), (.80, .009, 'inlay')):
-        m.ring_cord([(R * math.cos(a), R * math.sin(a), -.006) for a in np.linspace(0, 6.2832, 48, endpoint=False)], w, mat, seg=5)
-    for i in range(8):
-        a = i * math.pi / 4
-        c, t = v3(math.cos(a), math.sin(a), 0), v3(-math.sin(a), math.cos(a), 0)
-        R = .78 if i % 2 == 0 else .50
-        m.add([c * .12 + t * .07 + Z * .006, c * R + Z * .004, c * .12 - t * .07 + Z * .006, c * .12 - Z * .03], [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], 'inlay', smooth=False)
+def ab_floor(seed, n=2.56):
+    """Great dark mirrors laid with silver seams; every third has an inlaid sigil."""
+    m = Mesh(seed)
+    m.stone((-n / 2, -n / 2, -.30), (n / 2, n / 2, -.045), 'mortar', .01, 0, cuts=0)
+    k = 2 if n > 2 else 1
+    s = n / k
+    for i in range(k):
+        for j in range(k):
+            x, y = -n / 2 + s * i, -n / 2 + s * j
+            m.stone((x + .022, y + .022, -.13), (x + s - .022, y + s - .022, m.rng.uniform(-.008, .002)), m.rng.choice(['basalt', 'basalt', 'basaltlt']), .022, .002, cuts=1)
+            m.stone((x + .004, y - .010, -.08), (x + s - .004, y + .010, -.012), 'gold', .004, 0, cuts=0)
+            m.stone((x - .010, y + .004, -.08), (x + .010, y + s - .004, -.012), 'gold', .004, 0, cuts=0)
+    if seed % 3 == 0 and n > 2:
+        for r, w in ((.98, .016), (.80, .010)):
+            m.ring_cord([(r * math.cos(a), r * math.sin(a), -.002) for a in np.linspace(0, 6.283, 48, endpoint=False)], w, 'gold', seg=5)
+        for i in range(8):
+            a = i * math.pi / 4
+            c, t = v3(math.cos(a), math.sin(a), 0), v3(-math.sin(a), math.cos(a), 0)
+            R = .78 if i % 2 == 0 else .50
+            m.add([c * .12 + t * .07 + Z * .006, c * R + Z * .004, c * .12 - t * .07 + Z * .006, c * .12 - Z * .03], [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], 'gold', smooth=False)
     return m
 
 
@@ -392,71 +378,14 @@ def ab_banner():
     return m
 
 
-AB = {'basalt': 'nightstone', 'basaltlt': 'nightstonelt', 'mortar': 'voidmortar', 'coal': 'starlight', 'lava': 'voidpool', 'flame': 'voidflame', 'redcloth': 'nightcloth', 'rug': 'nightrug', 'gold': 'coldsilver',
-      'iron': 'kingiron', 'clay': 'oldgold', 'hexglow': 'violetglow', 'flag': 'nightflag', 'flaglt': 'nightflaglt', 'flagworn': 'nightflagworn', 'flagwet': 'nightflagwet', 'trimstone': 'nighttrim', 'inlay': 'coldsilver', 'pane': 'nightpane', 'panedim': 'nightpanedim', 'panehot': 'nightpanehot', 'rugbright': 'nightrugbright', 'rugpale': 'nightrugpale'}
-ABYSS_KIT = {**cinder.KIT, 'floor0': lambda: ab_floor(91), 'floor1': lambda: ab_floor(92), 'crack': lambda: ab_floor(93, kind='crack'), 'worn': lambda: ab_floor(90, kind='worn'),
-             'wet': lambda: ab_floor(89, kind='wet'), 'trim': lambda: ab_floor(88, kind='trim'), 'corner': lambda: ab_floor(87, kind='corner'), 'emblem': ab_emblem, 'cell0': lambda: ab_floor(94, CELL), 'cell1': lambda: ab_floor(95, CELL, 'crack'),
+AB = {'basalt': 'nightstone', 'basaltlt': 'nightstonelt', 'mortar': 'voidmortar', 'coal': 'starlight', 'lava': 'voidpool', 'flame': 'voidflame', 'redcloth': 'nightcloth', 'rug': 'nightrug', 'gold': 'silver',
+      'iron': 'kingiron', 'clay': 'nightstonelt', 'hexglow': 'violetglow'}
+ABYSS_KIT = {**cinder.KIT, 'floor0': lambda: ab_floor(91), 'floor1': lambda: ab_floor(92), 'floor2': lambda: ab_floor(93), 'cell0': lambda: ab_floor(94, CELL), 'cell1': lambda: ab_floor(95, CELL),
              'wall0': lambda: ab_wall(96, 'plain'), 'wall1': lambda: ab_wall(97, 'plain'), 'wall2': lambda: ab_wall(98, 'arch'), 'wall3': lambda: ab_wall(99, 'pilaster'), 'pillar': ab_pillar}
-ABYSS_PROPS = {**cinder.PROPS, **COMMON, 'banner': ab_banner, 'carpet': dress(cinder.carpet, {'gold': 'oldgold'})}
-
-
-
-# ---------------------------------------------------------------- what stands in the dark beyond the rooms
-
-def far_pillar(broken=False):
-    m = Mesh(101 + broken)
-    top = 7.2 if broken else 12
-    m.stone((-.9, -.9, -.6), (.9, .9, .5), 'ruin', .08, .03)
-    z = .5
-    while z < top:
-        h = min(1.5, top - z)
-        r = .62 - .012 * z
-        m.loft([((0, 0, z + h * t), X, Y, r * k, r * k, 3) for t, k in ((0, .94), (.04, 1), (.96, 1), (1, .94))], 'ruin', seg=12)
-        z += h
-    if broken:
-        m.stone((-.45, -.5, z - .1), (.15, .4, z + .7), 'ruin', .1, .06)
-    else:
-        m.stone((-1.0, -1.0, z), (1.0, 1.0, z + .7), 'ruin', .08, .03)
-    return m
-
-
-def far_arch(broken=False):
-    """Two piers and a pointed arch, or what is left of one."""
-    m = Mesh(103 + broken)
-    for s in (-1, 1):
-        for i in range(5):
-            m.stone((s * 2.2 - .5, -.5, i * 1.3 - .01), (s * 2.2 + .5, .5, i * 1.3 + 1.28), 'ruin', .07, .03)
-        n = 7
-        for i in range(n if not broken or s < 0 else 3):
-            a0, a1 = math.radians(i * 60 / n), math.radians((i + 1) * 60 / n - .6)
-            c = v3(-s * 2.2, 0, 6.5)
-            V = [c + v3(s * R * math.cos(t), y, R * math.sin(t)) for y in (-.45, .45) for R, t in ((3.95, a0), (4.85, a0), (4.85, a1), (3.95, a1))]
-            m.add(V, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], 'ruin', smooth=False)
-    return m
-
-
-def far_chain():
-    m = Mesh(105)
-    for i in range(16):
-        c = v3(0, 0, i * .62)
-        u, w = (X, Z) if i % 2 else (Y, Z)
-        m.ring_cord([c + u * .20 * math.cos(a) + w * .40 * math.sin(a) for a in np.linspace(0, 6.2832, 10, endpoint=False)], .075, 'ruin', seg=5)
-    return m
-
-
-def far_rock():
-    m = Mesh(106)
-    for i in range(5):
-        a = i * 2.3
-        h = m.rng.uniform(1.2, 3.4)
-        m.loft([((math.cos(a) * .9 + m.rng.uniform(-.1, .1), math.sin(a) * .9, z), X, Y, r, r * .8, 2.4) for z, r in ((-.5, .9), (h * .4, .7), (h * .8, .4), (h, .05))], 'ruin', seg=7, smooth=False)
-    return m
-
-
-SCENERY = {'farpillar': far_pillar, 'farstump': lambda: far_pillar(True), 'fararch': far_arch, 'farbroken': lambda: far_arch(True), 'farchain': far_chain, 'farrock': far_rock}
+ABYSS_PROPS = {**cinder.PROPS, **COMMON, 'banner': ab_banner}
 
 CINDER_PROPS = {**cinder.PROPS, **COMMON}
 D = lambda kit, swap: {k: dress(f, swap) for k, f in kit.items()}
-KITS = {'scenery': (SCENERY, 512), 'cinder_props': (D(CINDER_PROPS, {'hexglow': 'emberglow'}), 1024),
+KITS = {'cinder_props': (D(CINDER_PROPS, {'hexglow': 'emberglow'}), 1024),
         'ossuary_kit': (D(OSSUARY_KIT, OS), 2048), 'ossuary_props': (D(OSSUARY_PROPS, OS), 1024),
         'abyss_kit': (D(ABYSS_KIT, AB), 2048), 'abyss_props': (D(ABYSS_PROPS, AB), 1024)}

@@ -24,12 +24,6 @@ enum Settings {
         get { CGFloat(number("set.shake", 1)) }
         set { d.set(Double(newValue), forKey: "set.shake") }
     }
-    /// For anyone bothered by flashing: dim light bursts, no white hits, a faint red when hurt.
-    static var calmFlashes: Bool {
-        get { calm ?? { let v = number("set.calm", 0) > 0; calm = v; return v }() }
-        set { calm = newValue; d.set(newValue ? 1.0 : 0.0, forKey: "set.calm") }
-    }
-    private static var calm: Bool?
     static var padScale: CGFloat {
         get { CGFloat(number("set.padScale", 1)) }
         set { d.set(Double(newValue), forKey: "set.padScale") }
@@ -113,7 +107,7 @@ final class SettingsPanel: SKNode {
     private func build() {
         removeAllChildren()
         let W = area.width, H = area.height
-        let pw = min(700, W - 120), ph = min(352, H - 40)
+        let pw = min(700, W - 120), ph = min(320, H - 40)
         let panel = SKSpriteNode(texture: Tex.panel(pw, ph, fillAlpha: 0.92), size: CGSize(width: pw + 8, height: ph + 8))
         addChild(panel)
         let head = makeLabel("SETTINGS", size: 20, color: Ink.bone, font: Font.title, kern: 5)
@@ -122,7 +116,7 @@ final class SettingsPanel: SKNode {
         addChild(head)
 
         let colW = (pw - 60) / 2
-        let rowH = min(44, (ph - 110) / 6)
+        let rowH = min(44, (ph - 110) / 5)
         func at(_ col: Int, _ row: Int) -> CGPoint {
             CGPoint(x: CGFloat(col == 0 ? -1 : 1) * (colW / 2 + 10), y: ph / 2 - 62 - rowH * (CGFloat(row) + 0.2))
         }
@@ -169,7 +163,6 @@ final class SettingsPanel: SKNode {
             Settings.shake = Settings.shake == 0 ? 0.5 : (Settings.shake < 1 ? 1 : 0)
         }
         toggle("Guide", Settings.guideDone ? "Show again" : "Next run", 0, 4) { Settings.guideDone.toggle() }
-        toggle("Flashes", Settings.calmFlashes ? "Reduced" : "Full", 0, 5) { Settings.calmFlashes.toggle() }
         toggle("Button size", Settings.padScale < 1 ? "Small" : (Settings.padScale > 1 ? "Large" : "Medium"), 1, 0) {
             Settings.padScale = Settings.padScale < 1 ? 1 : (Settings.padScale > 1 ? 0.85 : 1.18)
         }

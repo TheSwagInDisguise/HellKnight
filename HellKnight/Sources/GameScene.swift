@@ -218,20 +218,7 @@ final class GameScene: BaseScene {
             s.fixed("pedestal", at: pk.position)
             pk.pedestal?.isHidden = true
         }
-        s.overlay(pk.up, height: 0, at: { [weak pk] in pk?.position ?? .zero }, alive: { [weak pk] in pk?.parent != nil }, label: !pk.isCoin)
-    }
-
-    /// Keeps the sign over a door or a reward out from under the health bar, the title and the purse, and lets far ones fade.
-    func tidy(_ n: SKNode, far: CGFloat) {
-        let zoom = max(0.01, cam.xScale)
-        let x = (n.position.x - cam.position.x) / zoom, y = (n.position.y - cam.position.y) / zoom
-        let top = size.height / 2 - 24
-        // The corners hang lower than the title between them; the line slopes from one to the other.
-        let left = clamp((-size.width / 2 + 330 - x) / 70, 0, 1), right = clamp((x - size.width / 2 + 210) / 50, 0, 1)
-        let line = top - 112 - 34 * max(left, right * 0.4)
-        let over = y - line
-        if over > 0 { n.position.y = cam.position.y + line * zoom }
-        n.alpha = clamp(1.9 - far / 420, 0.35, 1) * clamp(1.6 - over / 90, 0, 1)
+        s.overlay(pk.up, height: 0, at: { [weak pk] in pk?.position ?? .zero }, alive: { [weak pk] in pk?.parent != nil })
     }
 
     /// Draw order for upright objects: things lower on screen are drawn in front.

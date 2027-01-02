@@ -23,14 +23,103 @@ def slab_layout(rng, n=2.56):
     return out
 
 
-def floor(seed, n=2.56):
-    """A paving tile covering 2x2 cells, or a single cell (n=CELL) beside pools and pits."""
+def shatter(rng, rect, cuts=3, gap=.011):
+    """Breaks a rectangle along a few crooked lines; returns the pieces, pulled slightly apart."""
+    x0, y0, x1, y1 = rect
+    polys = [[np.array(p, float) for p in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]]
+    for _ in range(cuts):
+        k = max(range(len(polys)), key=lambda i: np.ptp([p[0] for p in polys[i]]) * np.ptp([p[1] for p in polys[i]]))
+        P = polys.pop(k)
+        c = np.mean(P, 0) + np.array([rng.uniform(-.10, .10), rng.uniform(-.10, .10)])
+        a = rng.uniform(0, math.pi)
+        n = np.array([math.cos(a), math.sin(a)])
+        for s in (1, -1):
+            out = []
+            for p, q in zip(P, P[1:] + P[:1]):
+                dp, dq = s * (p - c) @ n, s * (q - c) @ n
+                if dp >= 0:
+                    out.append(p)
+                if dp * dq < 0:
+                    out.append(p + (q - p) * dp / (dp - dq))
+            if len(out) > 2:
+                polys.append(out)
+    res = []
+    for P in polys:
+        c = np.mean(P, 0)
+        res.append([tuple(p + (c - p) * min(.4, gap / max(.03, np.linalg.norm(c - p)))) for p in P])
+    return res
+
+
+def floor(seed, n=2.56, kind='plain', grid=0):
+    """A paving tile covering 2x2 cells, or a single cell (n=CELL) beside pools and pits.
+
+    kind: plain, crack (broken through), worn (trodden smooth), wet (standing water), trim (a laid border along +Y),
+    corner (borders along +Y and +X) or bare (an empty bed for an emblem). grid > 0 lays that many big square slabs a side instead of crazy paving."""
     m = Mesh(seed)
-    m.stone((-n / 2, -n / 2, -.30), (n / 2, n / 2, -.055), 'mortar', .01, 0, cuts=0)
-    for x0, y0, x1, y1 in slab_layout(m.rng, n):
-        g = m.rng.uniform(.010, .020)
-        z = m.rng.uniform(-.016, .006)
-        m.stone((x0 + g, y0 + g, -.13), (x1 - g, y1 - g, z), m.rng.choice(['basalt', 'basalt', 'basaltlt']), .022, .0055, cuts=1)
+    r, h = m.rng, n / 2
+    m.stone((-h, -h, -.30), (h, h, -.040 if kind == 'worn' else -.055), 'mortar', .01, 0, cuts=0)
+    top = side = h
+    if kind in ('trim', 'corner'):
+        top = h - .50
+        m.slab([(-h + .008, top + .012), (h - .008, top + .012), (h - .008, top + .060), (-h + .008, top + .060)], .004, 'inlay', round_=.008, chip=0)
+        k = 5
+        for i in range(k):
+            a = -h + n * i / k
+            m.slab([(a + .012, top + .074), (a + n / k - .012, top + .074), (a + n / k - .012, h - .012), (a + .012, h - .012)], r.uniform(-.002, .008), 'trimstone')
+    if kind == 'corner':
+        side = top
+        m.slab([(top + .012, -h + .008), (top + .060, -h + .008), (top + .060, top), (top + .012, top)], .004, 'inlay', round_=.008, chip=0)
+        k, n2 = 4, n - .50
+        for i in range(k):
+            a = -h + n2 * i / k
+            m.slab([(top + .074, a + .012), (h - .012, a + .012), (h - .012, a + n2 / k - .012), (top + .074, a + n2 / k - .012)], r.uniform(-.002, .008), 'trimstone')
+    if kind == 'bare':
+        return m
+    if grid:
+        s = n / grid
+        rects = [(-h + s * i, -h + s * j, min(side, -h + s * (i + 1)), min(top, -h + s * (j + 1))) for i in range(grid) for j in range(grid) if -h + s * j < top - .2]
+    else:
+        rects = [(a, b, min(c, side), min(d, top)) for a, b, c, d in slab_layout(r, n) if b < top - .12 and a < side - .12]
+    broken = set(r.sample(range(len(rects)), max(1, len(rects) // 2))) if kind == 'crack' else ()
+    for i, (x0, y0, x1, y1) in enumerate(rects):
+        g = r.uniform(.010, .020)
+        mat = {'worn': 'flagworn', 'wet': 'flagwet'}.get(kind) or r.choice(['flag', 'flag', 'flaglt'])
+        z = r.uniform(-.014, .004)
+        if i in broken:
+            for p in shatter(r, (x0 + g, y0 + g, x1 - g, y1 - g), 4):
+                m.slab(p, z - r.uniform(0, .022), mat, round_=.014, chip=.010)
+        else:
+            m.slab([(x0 + g, y0 + g), (x1 - g, y0 + g), (x1 - g, y1 - g), (x0 + g, y1 - g)], -.008 if kind == 'wet' else z, mat, round_=.030 if kind == 'worn' else .022)
+    return m
+
+
+def round_bed(m, R, mat='flag', n=12):
+    """Curved slabs round a centre, and plain ones out to the corners of a 2x2 tile."""
+    h = 1.28
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n + .012, 2 * math.pi * (k + 1) / n - .012
+        arc = [a0 + (a1 - a0) * i / 3 for i in range(4)]
+        edge = []
+        for a in sorted(arc + [c for c in (math.pi * (q + .5) / 2 for q in range(4)) if arc[0] < c < arc[-1]]):
+            f = min(h / max(1e-6, abs(math.cos(a))), h / max(1e-6, abs(math.sin(a)))) - .012
+            edge.append((f * math.cos(a), f * math.sin(a)))
+        m.slab([(R * math.cos(a), R * math.sin(a)) for a in reversed(arc)] + edge, m.rng.uniform(-.010, .002), mat)
+
+
+def emblem():
+    """An iron sun of furnace tongues, set flush in the paving. One or two to a room at most."""
+    m = floor(24, kind='bare')
+    round_bed(m, 1.02)
+    m.slab([(.96 * math.cos(a), .96 * math.sin(a)) for a in np.linspace(0, 6.2832, 32, endpoint=False)], -.012, 'flagworn')
+    for R, w in ((.985, .018), (.34, .014)):
+        m.ring_cord([(R * math.cos(a), R * math.sin(a), -.006) for a in np.linspace(0, 6.2832, 44, endpoint=False)], w, 'inlay', seg=5)
+    for k in range(12):
+        a = k * math.pi / 6
+        L = .88 if k % 2 == 0 else .62
+        c, t = v3(math.cos(a), math.sin(a), 0), v3(-math.sin(a), math.cos(a), 0)
+        p = [c * .38 + t * .07, c * (.38 + (L - .38) * .5) + t * .085, c * L + t * .05, c * (.38 + (L - .38) * .55) - t * .015, c * .38 - t * .07]
+        m.slab([(q[0], q[1]) for q in reversed(p)], -.002, 'inlay', drop=.05, round_=.010, chip=0)
+    m.slab([(.27 * math.cos(a), .27 * math.sin(a)) for a in np.linspace(0, 6.2832, 20, endpoint=False)], .002, 'inlay', drop=.05, round_=.014, chip=0)
     return m
 
 
@@ -48,6 +137,52 @@ def courses(m, x0, x1, z0, z1, y0, y1, row=.40, mat=('basalt', 'basalt', 'basalt
         k += 1
 
 
+def clip(poly, inside):
+    """Cuts a polygon by half planes given as (nx, ny, d): keeps nx*x + ny*y <= d."""
+    for nx, ny, d in inside:
+        out = []
+        for p, q in zip(poly, poly[1:] + poly[:1]):
+            a, b = nx * p[0] + ny * p[1] - d, nx * q[0] + ny * q[1] - d
+            if a <= 0:
+                out.append(p)
+            if a * b < 0:
+                t = a / (a - b)
+                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        poly = out
+        if len(poly) < 3:
+            return []
+    return poly
+
+
+def lancet(m):
+    """Leaded glass: dim diamonds in a dark lattice, a bright lozenge up the middle and a round eye under the point."""
+    m.stone((-.37, .13, .98), (.37, .24, 2.72), 'mortar', .004, 0, cuts=0)
+    edge = [(1, 0, .35), (-1, 0, .35), (0, -1, -1.02), (.80, .60, 1.70), (-.80, .60, 1.70)]      # the last two follow the pointed head
+    w, h = .116, .175
+    for j in range(-1, 12):
+        for i in range(-4, 5):
+            x, z = i * w, 1.02 + j * h
+            if (i + j) % 2:
+                continue
+            if math.hypot(x, (z - 2.20)) < .20:
+                continue
+            g = .88
+            p = clip([(x - w * g, z), (x, z - h * g), (x + w * g, z), (x, z + h * g)], edge)
+            if not p or max(a for a, _ in p) - min(a for a, _ in p) < .03:
+                continue
+            mat = 'panehot' if i == 0 and j % 2 == 0 else ('pane' if abs(i) % 2 == 0 else 'panedim')
+            n = len(p)
+            V = [v3(a, .078, b) for a, b in p] + [v3(a, .12, b) for a, b in p]
+            m.add(V, [list(range(n)), [n + k for k in reversed(range(n))]] + [[k, k + n, (k + 1) % n + n, (k + 1) % n] for k in range(n)], mat, smooth=False)
+    c = v3(0, .078, 2.20)
+    for k in range(6):
+        a0, a1 = k * math.pi / 3 + .07, (k + 1) * math.pi / 3 - .07
+        ring = [c + v3(r * math.cos(a), 0, r * math.sin(a)) for r, aa in ((.062, (a0, a1)), (.150, (a1, (a0 + a1) / 2, a0))) for a in aa]
+        m.add(ring + [v + v3(0, .03, 0) for v in ring], [[0, 1, 2, 3, 4], [9, 8, 7, 6, 5]] + [[q, q + 5, (q + 1) % 5 + 5, (q + 1) % 5] for q in range(5)], 'pane', smooth=False)
+    m.ball(c, (.045, .02, .045), 'panehot', seg=10, rows=5)
+    m.ring_cord([c + v3(.172 * math.cos(a), -.01, .172 * math.sin(a)) for a in np.linspace(0, 6.2832, 22, endpoint=False)], .014, 'iron', seg=5)
+
+
 def wall(seed, kind='plain'):
     m = Mesh(seed)
     L = CELL / 2
@@ -56,8 +191,7 @@ def wall(seed, kind='plain'):
     m.stone((-L, -.06, .30), (L, .3, .40), 'basalt', .03, .005)
     if kind == 'arch':
         courses(m, -L, L, .40, 1.0, .06, .32)
-        # Blind lancet niche with iron bars and an ember glow behind
-        m.stone((-.37, .085, .98), (.37, .20, 2.72), 'coal', .004, 0, cuts=0)
+        lancet(m)
         for s in (-1, 1):
             m.stone((min(s * .36, s * L), .02, 1.0), (max(s * .36, s * L), .32, 1.52), 'basalt', .025, .007)
             m.stone((min(s * .38, s * L), .03, 1.53), (max(s * .38, s * L), .32, 2.08), 'basaltlt', .025, .007)
@@ -81,9 +215,9 @@ def wall(seed, kind='plain'):
             for s in (-1, 1):
                 m.stone((min(s * x, s * L), .08, z0), (max(s * x, s * L), .32, z1), 'basalt', .025, .007)
         m.stone((-.10, -.12, 2.66), (.10, .25, 2.90), 'basaltlt', .025, .004)      # keystone
-        for x in (-.24, -.08, .08, .24):
-            m.tube([(x, .0, 1.0), (x, .0, 2.08 + math.sqrt(.74 ** 2 - (abs(x) + .36) ** 2))], .022, 'iron', seg=6)
-        m.tube([(-.36, -.01, 1.5), (.36, -.01, 1.5)], .020, 'iron', seg=6)
+        for x in (-.20, .20):
+            m.tube([(x, .05, 1.0), (x, .05, 2.08 + math.sqrt(.74 ** 2 - (abs(x) + .36) ** 2))], .020, 'iron', seg=6)
+        m.tube([(-.36, .04, 1.5), (.36, .04, 1.5)], .018, 'iron', seg=6)
         courses(m, -L, L, 2.80, H - .34, .04, .32, .3)
     elif kind == 'pilaster':
         courses(m, -L, L, .40, H - .34, .08, .32)
@@ -263,11 +397,31 @@ def rubble(seed=18):
 
 
 def carpet(n=1):
+    """A woven runner: dark ground, two border bands, and a chain of lozenges with a cross in each. Repeats every cell."""
     m = Mesh(19)
-    g = [[v3(-.96 + 1.92 * j / 14, -CELL / 2 + CELL * i / 8, .018 + .006 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
+    L = CELL / 2
+    g = [[v3(-.96 + 1.92 * j / 14, -L + CELL * i / 8, .018 + .002 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
     m.shell(g, .012, 'rug')
-    for x in (-.86, .86):
-        m.tube([(x, -CELL / 2, .034), (x, CELL / 2, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
+    def weave(poly, mat, lift=.0):
+        m.slab(list(poly), .036 + lift, mat, drop=.016, round_=.002, chip=0)
+    for s in (-1, 1):
+        a, b = sorted((s * .74, s * .81))
+        weave([(a, -L), (b, -L), (b, L), (a, L)], 'rugpale')
+        for k in range(6):          # a toothed inner border
+            y0, y1 = -L + CELL * k / 6, -L + CELL * (k + 1) / 6
+            t = [(s * .70, y0 + .02), (s * .59, (y0 + y1) / 2), (s * .70, y1 - .02)]
+            weave(t if s < 0 else t[::-1], 'rugbright')
+    d = lambda y, w, h: [(0, y - h), (w, y), (0, y + h), (-w, y)]
+    weave(d(0, .50, L * .94), 'rugbright')
+    weave(d(0, .41, L * .77), 'rug', .003)
+    weave(d(0, .15, .19), 'rugpale', .005)
+    for s in (-1, 1):               # quarter lozenges meet the next length of carpet
+        for q in (-1, 1):
+            p = [(s * .50, q * L), (s * .14, q * L), (s * .50, q * (L - .46))]
+            area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1])
+            weave(p if area > 0 else p[::-1], 'rugbright')
+    for x in (-.90, .90):
+        m.tube([(x, -L, .034), (x, L, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
     return m
 
 
@@ -409,8 +563,9 @@ def spikes():
 
 
 KIT = {
-    'floor0': lambda: floor(21), 'floor1': lambda: floor(22), 'floor2': lambda: floor(23),
-    'cell0': lambda: floor(27, CELL), 'cell1': lambda: floor(28, CELL),
+    'floor0': lambda: floor(21), 'floor1': lambda: floor(22), 'crack': lambda: floor(23, kind='crack'), 'worn': lambda: floor(25, kind='worn'),
+    'wet': lambda: floor(26, kind='wet'), 'trim': lambda: floor(29, kind='trim'), 'corner': lambda: floor(30, kind='corner'), 'emblem': emblem,
+    'cell0': lambda: floor(27, CELL), 'cell1': lambda: floor(28, CELL, 'crack'),
     'wall0': lambda: wall(36), 'wall1': lambda: wall(37), 'wall2': lambda: wall(35, 'arch'), 'wall3': lambda: wall(39, 'pilaster'),
     'door': door, 'block': block, 'pillar': pillar, 'kerb': kerb, 'pitwall': pit_wall, 'ledge': ledge, 'lava': lava_cell,
 }

@@ -65,6 +65,7 @@ extension GameScene {
         if task != .none { foes.formUnion([.totem, .imp, .archer, .wisp, .crawler, .stalker]) }
         NSLog("CHECK enter d%d r%d %@ %@", runData.depth, runData.room, "\(type) \(task)", foes.map { "\($0)" }.sorted().joined(separator: ","))
         stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, foes: foes)
+        if stage != nil { warmEffects() }
         drawRoom(pal)
         stage?.buildFloor(room, hash: cellHash)
         if let s = stage { spikes.forEach(s.addSpikes) }
@@ -497,7 +498,7 @@ extension GameScene {
             r += 1
         }
         let mid = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
-        if room.cellAt(mid) == .floor && room.type != .shop {
+        if room.cellAt(mid) == .floor && room.type != .shop && stage?.emblems.contains(where: { $0.distance(to: mid) < 200 }) != true {
             let rune = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 300, height: 300))
             rune.position = mid
             rune.color = pal.accent
@@ -832,6 +833,11 @@ extension GameScene {
         }
         flashLight(at: pos, radius: 260, color: Ink.blood, alpha: 0.8, duration: 0.5)
         burst(at: pos, color: Ink.blood, count: 10, speed: 140)
+        if let s = stage?.sparks {
+            let big = e.isLarge
+            s.emit(.ember, at: pos, height: 30, color: e.deathColor, count: big ? 34 : 12, speed: big ? 120 : 55, size: 6, life: big ? 1.1 : 0.6)
+            s.emit(.dust, at: pos, height: 4, color: UIColor(hex: 0x6a6048), count: big ? 14 : 6, speed: big ? 260 : 130, size: big ? 40 : 26, life: 0.45)
+        }
         splat(at: pos, size: k == .boss ? 200 : 70, color: Ink.black, alpha: 0.7, fade: 6)
         if let b = e as? Boss {
             boss = b

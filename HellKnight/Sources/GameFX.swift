@@ -4,7 +4,10 @@ import UIKit
 extension GameScene {
 
     /// Weapon trail laid flat on the isometric ground.
-    func attackVisual(at p: CGPoint, angle: CGFloat, range: CGFloat, arcDeg: CGFloat, color: UIColor, finisher: Bool) {
+    func attackVisual(at p: CGPoint, angle: CGFloat, range: CGFloat, arcDeg: CGFloat, color: UIColor, finisher: Bool, flip: Bool = false) {
+        if stage != nil && Look.on("trails") {
+            return trail(at: p, angle: angle, range: range, arcDeg: arcDeg, color: color, finisher: finisher, flip: flip)
+        }
         let s: SKSpriteNode
         if arcDeg <= 50 {
             s = SKSpriteNode(texture: Tex.thrust(), size: CGSize(width: range * 1.05, height: finisher ? 40 : 26))
@@ -30,7 +33,73 @@ extension GameScene {
         ]))
     }
 
+    /// Everything a fight can throw on the floor, readied while the room loads: the pictures, and each way of drawing them.
+    func warmEffects() {
+        var all = [Tex.glow(), Tex.ringTex(), Tex.teleCircle(), Tex.sigil(), Tex.orb(), Tex.thrust(), Tex.slash(arcDeg: 340)]
+        for i in 0..<4 { all.append(Tex.splat(i)) }
+        for sw in runData.arms.combo where sw.arc > 50 {
+            let key = Int((sw.arc / 10).rounded()) * 10
+            for flip in [false, true] { all += [Tex.swoosh(arcDeg: key, flip: flip), Tex.swooshEdge(arcDeg: key, flip: flip)] }
+        }
+        Paint.warm(all)
+        for (t, mode) in [(Tex.glow() as SKTexture?, SKBlendMode.add), (Tex.splat(0), .alpha), (nil, .alpha)] {
+            let s = SKSpriteNode(texture: t, color: .black, size: CGSize(width: 4, height: 4))
+            s.blendMode = mode
+            s.alpha = 0.02
+            s.position = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
+            world.addChild(s)
+            stage?.flat(s)
+            s.run(.sequence([.wait(forDuration: 1.5), .removeFromParent()]))
+        }
+    }
+
+    /// The 3D view's weapon trail: a soft fan in the boon's colour lying exactly on the ground it strikes, and at blade
+    /// height a thin bright edge that dies away towards where the swing began.
+    private func trail(at p: CGPoint, angle: CGFloat, range: CGFloat, arcDeg: CGFloat, color: UIColor, finisher: Bool, flip: Bool) {
+        let narrow = arcDeg <= 50
+        let key = Int((arcDeg / 10).rounded()) * 10
+        for edge in [false, true] {
+            let s: SKSpriteNode
+            if narrow {
+                s = SKSpriteNode(texture: Tex.thrust(), size: CGSize(width: range * 1.05, height: (finisher ? 40 : 26) * (edge ? 0.5 : 1)))
+                s.anchorPoint = CGPoint(x: 0, y: 0.5)
+                s.position = p + CGPoint(angle: angle, length: 8)
+            } else {
+                s = SKSpriteNode(texture: edge ? Tex.swooshEdge(arcDeg: key, flip: flip) : Tex.swoosh(arcDeg: key, flip: flip), size: CGSize(width: range * 2.3, height: range * 2.3))
+                s.position = p
+            }
+            s.zRotation = angle
+            s.color = edge ? Paint.mix(color, .white, 0.6) : color
+            s.colorBlendFactor = 1
+            s.blendMode = .add
+            s.alpha = edge ? 1 : (finisher ? 0.85 : 0.6)
+            s.zPosition = 9
+            world.addChild(s)
+            stage?.flat(s, raise: edge ? 34 : 0)
+            let t = edge ? 0.14 : 0.2
+            s.run(.sequence([.group([.fadeOut(withDuration: t), .scale(by: finisher ? 1.08 : 1.03, duration: t)]), .removeFromParent()]))
+        }
+    }
+
+    /// What a blow throws up in the 3D view. A heavy one is bigger and raises dust; both are over in a blink and fly away
+    /// from the knight, so the next wind-up is never covered.
+    func impact(on e: Enemy, heavy: Bool, color: UIColor) {
+        guard let s = stage?.sparks, let p = player else { return }
+        let way = (e.position - p.position).normalized, at = e.position - way * (e.radius * 0.6), h = min(60, e.bodyHeight * 0.45)
+        s.emit(.spark, at: at, height: h, color: UIColor(hex: 0xffe0a0), count: heavy ? 12 : 5, speed: heavy ? 420 : 270, size: heavy ? 9 : 7, life: heavy ? 0.32 : 0.2, push: way)
+        guard heavy else { return }
+        s.emit(.spark, at: at, height: h, color: color, count: 7, speed: 300, size: 11, life: 0.3)
+        s.emit(.dust, at: e.position, height: 5, color: UIColor(hex: 0x6a6048), count: 6, speed: 130, size: 24, life: 0.4)
+    }
+
     func burst(at p: CGPoint, color: UIColor, count: Int, speed: CGFloat, size: CGFloat = 7, life: CGFloat = 0.4) {
+        if let s = stage?.sparks {
+            var hue: CGFloat = 0, sat: CGFloat = 0, lit: CGFloat = 0, a: CGFloat = 0
+            color.getHue(&hue, saturation: &sat, brightness: &lit, alpha: &a)
+            let dusty = sat < 0.45 && lit < 0.8
+            s.emit(dusty ? .dust : .spark, at: p, height: dusty ? 8 : 22, color: color, count: dusty ? (count + 1) / 2 : count, speed: speed, size: dusty ? size * 3 : size * 1.2, life: life)
+            return
+        }
         let tex = Tex.spark()
         let base = screenPoint(p)
         for _ in 0..<count {

@@ -492,6 +492,24 @@ SURF = {
     'nightflagwet': dict(a=0x0e121b, b=0x1e2531, r=(.68, .88), m=0, n=2.0, bump=.2, edge=0x333d50, em=0, wear=.3, dirt=.85, wet=.16),
     'nighttrim': dict(a=0x202737, b=0x3c4659, r=(.6, .8), m=0, n=2.8, bump=.3, edge=0x66738e, em=0, wear=.45, dirt=.85),
     'oldgold':  dict(a=0x3d2f17, b=0x86693a, r=(.42, .62), m=1, n=15, bump=.2, edge=0xc2a266, em=1, wear=.6, dirt=1),
+    # Leaded glass and woven rugs: flat clear colours, so the pattern reads from across a room
+    'panedim':  dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0x46160a, gs=1),
+    'pane':     dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0x8c360c, gs=1),
+    'panehot':  dict(a=0x0a0503, b=0x140a06, r=(.35, .5), m=0, n=5, bump=.1, glow=0xe07a24, gs=1),
+    'mosspanedim': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x1c3416, gs=1),
+    'mosspane': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x366a22, gs=1),
+    'mosspanehot': dict(a=0x050a04, b=0x0a1208, r=(.35, .5), m=0, n=5, bump=.1, glow=0x86cc4c, gs=1),
+    'nightpanedim': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0x1e1a4c, gs=1),
+    'nightpane': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0x4a32a4, gs=1),
+    'nightpanehot': dict(a=0x05040c, b=0x0a0814, r=(.35, .5), m=0, n=5, bump=.1, glow=0xa494f0, gs=1),
+    'rugbright': dict(a=0x50100f, b=0x86201a, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
+    'rugpale':  dict(a=0x54391e, b=0x7e5e34, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
+    'mossrugbright': dict(a=0x2c4a26, b=0x466c3a, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
+    'mossrugpale': dict(a=0x525038, b=0x7c7854, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
+    'nightrugbright': dict(a=0x2c1a50, b=0x452a76, r=(.88, .98), m=0, n=30, bump=.4, dirt=.6),
+    'nightrugpale': dict(a=0x4e5468, b=0x767e94, r=(.85, .96), m=0, n=30, bump=.4, dirt=.7),
+    # Distant ruins: one grey, tinted by the game for each realm
+    'ruin':     dict(a=0x6a6a6a, b=0xa8a8a8, r=(.9, .98), m=0, n=2.6, bump=.8, edge=0xc8c8c8, em=0, wear=.3, dirt=1, crack=.8),
     # Cinder Halls
     'basalt': dict(a=0x23201f, b=0x48413e, r=(.66, .9), m=0, n=3.2, bump=.9, edge=0x7f7064, em=0, wear=.5, dirt=.95, crack=1.6),
     'basaltlt': dict(a=0x34302e, b=0x645a54, r=(.62, .88), m=0, n=3.6, bump=.8, edge=0x9c8c7e, em=0, wear=.55, dirt=.95, crack=1.2),
@@ -678,7 +696,7 @@ def bake(ob, name, size, outdir, ao_dist=.35, samples=8, glow=True):
                     x = float(src or 0)
                     e.default_value = (x, x, x, 1)
                 t.links.new(k['emit'].outputs[0], k['out'].inputs['Surface'])
-        sc.cycles.samples = samples if ch != 'ao' else 24
+        sc.cycles.samples = samples if ch != 'ao' else 16
         bpy.ops.object.bake(type={'normal': 'NORMAL', 'ao': 'AO'}.get(ch, 'EMIT'))
         p = os.path.join(outdir, f'{name}_{ch}.png')
         im.filepath_raw = p

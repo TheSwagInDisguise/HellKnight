@@ -34,6 +34,14 @@ Hand-painted dark gothic miniatures on a board: moody pools of light, rich mater
 - A low rim light from behind draws an edge round characters. It must stay away from the floor's mirror angle (about 30 degrees up).
 - Only things that are lights may glow.
 
+## Effects
+
+- One colour per meaning: hits take the boon's colour, enemies die in their own colour, the floor marks of an attack are always red.
+- Brief. A normal hit is over in 0.2 s, a heavy one in 0.4 s. Sparks fly away from the knight, so the next wind-up stays in view.
+- A weapon trail lies on exactly the ground it strikes.
+- Nothing that is being drawn has its material changed. Lava, flames and burning bodies run on the renderer's own clock.
+- Beyond the room: dark, dull, misty, and on the camera's side always below the floor.
+
 ## Budgets
 
 Enemies 8-15k triangles, bosses 30-40k. Colour and normal maps are 1024 (2048 for bosses and room kits); roughness, metal and the kits' glow maps are half that.

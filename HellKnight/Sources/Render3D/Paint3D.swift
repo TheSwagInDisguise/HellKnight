@@ -11,11 +11,13 @@ enum Paint {
     private static var textures: [ObjectIdentifier: (SKTexture, TextureResource)] = [:]
     private static var ambients: [Int: EnvironmentResource] = [:]
 
-    static func prepare() {
+    /// `then` runs once the glowing blend mode is there for materials to use.
+    static func prepare(_ then: @escaping () -> Void) {
         Task { @MainActor in
             var d = UnlitMaterial.Program.Descriptor()
             d.blendMode = .add
             additive = await UnlitMaterial.Program(descriptor: d)
+            then()
         }
     }
 
@@ -74,6 +76,16 @@ enum Paint {
             m.color = .init(tint: tint)
             m.blending = .transparent(opacity: .init(scale: 1))
         }
+        return m
+    }
+
+    /// For the particle meshes: one sheet of colours, glowing or see-through.
+    static func sheet(_ r: TextureResource, add: Bool) -> UnlitMaterial {
+        var m: UnlitMaterial
+        if add, let p = additive { m = UnlitMaterial(program: p) } else { m = UnlitMaterial() }
+        m.color = .init(tint: .white, texture: .init(r))
+        m.blending = .transparent(opacity: .init(scale: 1, texture: .init(r)))
+        m.writesDepth = false
         return m
     }
 
@@ -227,13 +239,26 @@ enum Kit {
         for p in pieces.values { Stage3D.shared?.keep(p) }
         pieces = [:]
         let set = ["cinder", "ossuary", "abyss"][d]
-        for file in [set + "_kit", set + "_props"] {
+        for file in [set + "_kit", set + "_props", "scenery"] {
             guard let e = try? Entity.load(named: file) else {
                 print("KIT missing \(file)")
                 continue
             }
+            if file == "scenery" { tint(e, Look.of(d).ruins) }
             collect(e)
         }
+    }
+
+    private static func tint(_ e: Entity, _ c: UIColor) {
+        if let m = e as? ModelEntity, var comp = m.model {
+            comp.materials = comp.materials.map { b in
+                guard var p = b as? PhysicallyBasedMaterial else { return b }
+                p.baseColor.tint = c
+                return p
+            }
+            m.model = comp
+        }
+        for c2 in e.children { tint(c2, c) }
     }
 
     private static func collect(_ e: Entity) {

@@ -334,25 +334,43 @@ extension GameScene {
         panel.zPosition = 1
         o.addChild(panel)
 
-        var lines: [String] = []
-        lines.append("\(runData.arms.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.souls)  ·  Revives \(runData.revives)")
-        lines.append("")
+        let head = makeLabel("\(runData.arms.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.souls)  ·  Revives \(runData.revives)", size: 14, color: Ink.bone, font: Font.medium)
+        head.position = CGPoint(x: 0, y: ph / 2 - 22)
+        head.zPosition = 2
+        panel.addChild(head)
+        var items: [(icon: SKTexture, tint: UIColor?, text: String, color: UIColor)] = []
         for s in Slot.allCases {
-            if let b = runData.slots[s] { lines.append("\(s.name): \(b.title) (\(b.rarity.name), \(b.patron.short))") }
+            if let b = runData.slots[s] { items.append((Tex.icon(.boon(b.patron)), nil, "\(s.name): \(b.title)", b.rarity.color)) }
         }
         for pa in Passive.allCases {
-            if let r = runData.passives[pa] { lines.append("\(pa.name) (\(r.name), \(pa.patron.short))") }
+            if let r = runData.passives[pa] { items.append((Tex.icon(.boon(pa.patron)), nil, pa.name, r.color)) }
         }
-        for du in runData.duos { lines.append("\(du.name) (\(du.pair.map { $0.short }.joined(separator: " & ")))") }
-        for rel in runData.relics { lines.append("Relic: \(rel.name)") }
-        if runData.slots.isEmpty && runData.passives.isEmpty && runData.relics.isEmpty { lines.append("No boons yet. Clear chambers to earn them.") }
-        let list = makeLabel(lines.joined(separator: "\n"), size: 14, color: Ink.bone, font: Font.medium)
-        list.numberOfLines = 0
-        list.preferredMaxLayoutWidth = pw - 40
-        list.verticalAlignmentMode = .top
-        list.position = CGPoint(x: 0, y: ph / 2 - 26)
-        list.zPosition = 2
-        panel.addChild(list)
+        for du in runData.duos { items.append((Tex.icon(.boon(du.pair.first ?? .pyre)), nil, "\(du.name) (\(du.pair.map { $0.short }.joined(separator: " & ")))", du.color)) }
+        for rel in runData.relics { items.append((Tex.icon(.relic), rel.color, rel.name, Ink.bone)) }
+        if items.isEmpty {
+            let l = makeLabel("No boons yet. Clear chambers to earn them.", size: 14, color: Ink.bone, font: Font.medium)
+            l.zPosition = 2
+            panel.addChild(l)
+        }
+        // As many columns as it takes to keep every line on the panel.
+        let room = ph - 56, least: CGFloat = 19
+        let cols = max(items.count > 7 ? 2 : 1, Int((CGFloat(items.count) * least / room).rounded(.up)))
+        let rows = max(1, (items.count + cols - 1) / cols)
+        let step = min(26, room / CGFloat(rows)), wide = (pw - 40) / CGFloat(cols)
+        for (i, it) in items.enumerated() {
+            let n = SKNode()
+            n.position = CGPoint(x: -pw / 2 + 20 + CGFloat(i / rows) * wide, y: ph / 2 - 50 - CGFloat(i % rows) * step)
+            n.zPosition = 2
+            let ic = SKSpriteNode(texture: it.icon, size: CGSize(width: step * 0.85, height: step * 0.85))
+            ic.position = CGPoint(x: step / 2, y: 0)
+            if let t = it.tint { ic.color = t; ic.colorBlendFactor = 0.3 }
+            n.addChild(ic)
+            let l = makeLabel(it.text, size: min(14, step * 0.62), color: it.color, font: Font.medium, align: .left)
+            l.position = CGPoint(x: step + 6, y: 0)
+            if l.frame.width > wide - step - 12 { l.setScale((wide - step - 12) / l.frame.width) }
+            n.addChild(l)
+            panel.addChild(n)
+        }
 
         let resume = Button("Resume", size: CGSize(width: 170, height: 44), fontSize: 18) { [weak self] in
             self?.closeOverlay()

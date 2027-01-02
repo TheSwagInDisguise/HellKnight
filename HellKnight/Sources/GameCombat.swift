@@ -130,7 +130,7 @@ extension GameScene {
         }
         p.setFacing(a)
         p.attack(index: i, count: combo.count, duration: p.attackTimer)
-        attackVisual(at: p.position, angle: a, range: range, arcDeg: sw.arc, color: slotColor(.attack), finisher: finisher)
+        attackVisual(at: p.position, angle: a, range: range, arcDeg: sw.arc, color: slotColor(.attack), finisher: finisher, flip: i % 2 == 1)
         sfx(runData.weapon.sound, finisher ? 1 : 0.7)
         guide?.did(.attack)
         let hits = arcHit(origin: p.position, angle: a, range: range, arc: sw.arc * .pi / 180,
@@ -387,6 +387,7 @@ extension GameScene {
         flashLight(at: e.position, radius: crit ? 260 : 170, color: crit ? Patron.umbral.color : UIColor(hex: 0xffd8b0), alpha: 0.5, duration: 0.15)
         damageNumber(amount, at: e.position, height: e.bodyHeight * 0.8, color: color, crit: crit)
         splat(at: e.position, size: crit ? 40 : 26, color: Ink.black, alpha: 0.55, fade: 1.2)
+        impact(on: e, heavy: crit || amount >= 30, color: color == .white ? slotColor(.attack) : color)
         if e.hp <= 0 {
             killEnemy(e)
         } else {
@@ -415,6 +416,10 @@ extension GameScene {
         burst(at: e.position, color: e.deathColor, count: e.isLarge ? 50 : 16, speed: e.isLarge ? 420 : 240)
         splat(at: e.position, size: e.isLarge ? 260 : 80 + e.radius * 2, color: Ink.black, alpha: 0.85, fade: 14)
         splat(at: e.position, size: e.isLarge ? 160 : 40 + e.radius, color: Ink.blood, alpha: 0.6, fade: 14)
+        if let s = stage?.sparks {
+            s.emit(.smoke, at: e.position, height: 26, color: UIColor(hex: 0x40383a), count: e.isLarge ? 14 : 5, speed: e.isLarge ? 130 : 60, size: e.isLarge ? 50 : 28, life: 0.7)
+            s.emit(.ember, at: e.position, height: e.bodyHeight * 0.5, color: e.deathColor, count: e.isLarge ? 40 : 12, speed: 70, size: 6, life: e.isLarge ? 1.6 : 1.0)
+        }
         sfx(.death, 0.5)
         if rewards {
             runData.kills += 1

@@ -137,6 +137,52 @@ def courses(m, x0, x1, z0, z1, y0, y1, row=.40, mat=('basalt', 'basalt', 'basalt
         k += 1
 
 
+def clip(poly, inside):
+    """Cuts a polygon by half planes given as (nx, ny, d): keeps nx*x + ny*y <= d."""
+    for nx, ny, d in inside:
+        out = []
+        for p, q in zip(poly, poly[1:] + poly[:1]):
+            a, b = nx * p[0] + ny * p[1] - d, nx * q[0] + ny * q[1] - d
+            if a <= 0:
+                out.append(p)
+            if a * b < 0:
+                t = a / (a - b)
+                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        poly = out
+        if len(poly) < 3:
+            return []
+    return poly
+
+
+def lancet(m):
+    """Leaded glass: dim diamonds in a dark lattice, a bright lozenge up the middle and a round eye under the point."""
+    m.stone((-.37, .13, .98), (.37, .24, 2.72), 'mortar', .004, 0, cuts=0)
+    edge = [(1, 0, .35), (-1, 0, .35), (0, -1, -1.02), (.80, .60, 1.70), (-.80, .60, 1.70)]      # the last two follow the pointed head
+    w, h = .116, .175
+    for j in range(-1, 12):
+        for i in range(-4, 5):
+            x, z = i * w, 1.02 + j * h
+            if (i + j) % 2:
+                continue
+            if math.hypot(x, (z - 2.20)) < .20:
+                continue
+            g = .88
+            p = clip([(x - w * g, z), (x, z - h * g), (x + w * g, z), (x, z + h * g)], edge)
+            if not p or max(a for a, _ in p) - min(a for a, _ in p) < .03:
+                continue
+            mat = 'panehot' if i == 0 and j % 2 == 0 else ('pane' if abs(i) % 2 == 0 else 'panedim')
+            n = len(p)
+            V = [v3(a, .078, b) for a, b in p] + [v3(a, .12, b) for a, b in p]
+            m.add(V, [list(range(n)), [n + k for k in reversed(range(n))]] + [[k, k + n, (k + 1) % n + n, (k + 1) % n] for k in range(n)], mat, smooth=False)
+    c = v3(0, .078, 2.20)
+    for k in range(6):
+        a0, a1 = k * math.pi / 3 + .07, (k + 1) * math.pi / 3 - .07
+        ring = [c + v3(r * math.cos(a), 0, r * math.sin(a)) for r, aa in ((.062, (a0, a1)), (.150, (a1, (a0 + a1) / 2, a0))) for a in aa]
+        m.add(ring + [v + v3(0, .03, 0) for v in ring], [[0, 1, 2, 3, 4], [9, 8, 7, 6, 5]] + [[q, q + 5, (q + 1) % 5 + 5, (q + 1) % 5] for q in range(5)], 'pane', smooth=False)
+    m.ball(c, (.045, .02, .045), 'panehot', seg=10, rows=5)
+    m.ring_cord([c + v3(.172 * math.cos(a), -.01, .172 * math.sin(a)) for a in np.linspace(0, 6.2832, 22, endpoint=False)], .014, 'iron', seg=5)
+
+
 def wall(seed, kind='plain'):
     m = Mesh(seed)
     L = CELL / 2
@@ -145,8 +191,7 @@ def wall(seed, kind='plain'):
     m.stone((-L, -.06, .30), (L, .3, .40), 'basalt', .03, .005)
     if kind == 'arch':
         courses(m, -L, L, .40, 1.0, .06, .32)
-        # Blind lancet niche with iron bars and an ember glow behind
-        m.stone((-.37, .085, .98), (.37, .20, 2.72), 'coal', .004, 0, cuts=0)
+        lancet(m)
         for s in (-1, 1):
             m.stone((min(s * .36, s * L), .02, 1.0), (max(s * .36, s * L), .32, 1.52), 'basalt', .025, .007)
             m.stone((min(s * .38, s * L), .03, 1.53), (max(s * .38, s * L), .32, 2.08), 'basaltlt', .025, .007)
@@ -170,9 +215,9 @@ def wall(seed, kind='plain'):
             for s in (-1, 1):
                 m.stone((min(s * x, s * L), .08, z0), (max(s * x, s * L), .32, z1), 'basalt', .025, .007)
         m.stone((-.10, -.12, 2.66), (.10, .25, 2.90), 'basaltlt', .025, .004)      # keystone
-        for x in (-.24, -.08, .08, .24):
-            m.tube([(x, .0, 1.0), (x, .0, 2.08 + math.sqrt(.74 ** 2 - (abs(x) + .36) ** 2))], .022, 'iron', seg=6)
-        m.tube([(-.36, -.01, 1.5), (.36, -.01, 1.5)], .020, 'iron', seg=6)
+        for x in (-.20, .20):
+            m.tube([(x, .05, 1.0), (x, .05, 2.08 + math.sqrt(.74 ** 2 - (abs(x) + .36) ** 2))], .020, 'iron', seg=6)
+        m.tube([(-.36, .04, 1.5), (.36, .04, 1.5)], .018, 'iron', seg=6)
         courses(m, -L, L, 2.80, H - .34, .04, .32, .3)
     elif kind == 'pilaster':
         courses(m, -L, L, .40, H - .34, .08, .32)
@@ -352,11 +397,31 @@ def rubble(seed=18):
 
 
 def carpet(n=1):
+    """A woven runner: dark ground, two border bands, and a chain of lozenges with a cross in each. Repeats every cell."""
     m = Mesh(19)
-    g = [[v3(-.96 + 1.92 * j / 14, -CELL / 2 + CELL * i / 8, .018 + .006 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
+    L = CELL / 2
+    g = [[v3(-.96 + 1.92 * j / 14, -L + CELL * i / 8, .018 + .002 * math.sin(j * 1.7 + i * 1.1)) for j in range(15)] for i in range(9)]
     m.shell(g, .012, 'rug')
-    for x in (-.86, .86):
-        m.tube([(x, -CELL / 2, .034), (x, CELL / 2, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
+    def weave(poly, mat, lift=.0):
+        m.slab(list(poly), .036 + lift, mat, drop=.016, round_=.002, chip=0)
+    for s in (-1, 1):
+        a, b = sorted((s * .74, s * .81))
+        weave([(a, -L), (b, -L), (b, L), (a, L)], 'rugpale')
+        for k in range(6):          # a toothed inner border
+            y0, y1 = -L + CELL * k / 6, -L + CELL * (k + 1) / 6
+            t = [(s * .70, y0 + .02), (s * .59, (y0 + y1) / 2), (s * .70, y1 - .02)]
+            weave(t if s < 0 else t[::-1], 'rugbright')
+    d = lambda y, w, h: [(0, y - h), (w, y), (0, y + h), (-w, y)]
+    weave(d(0, .50, L * .94), 'rugbright')
+    weave(d(0, .41, L * .77), 'rug', .003)
+    weave(d(0, .15, .19), 'rugpale', .005)
+    for s in (-1, 1):               # quarter lozenges meet the next length of carpet
+        for q in (-1, 1):
+            p = [(s * .50, q * L), (s * .14, q * L), (s * .50, q * (L - .46))]
+            area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1])
+            weave(p if area > 0 else p[::-1], 'rugbright')
+    for x in (-.90, .90):
+        m.tube([(x, -L, .034), (x, L, .034)], .024, 'gold', seg=6, flat=.35, ends=False)
     return m
 
 

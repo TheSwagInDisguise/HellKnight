@@ -4,7 +4,8 @@ import simd
 /// Every visual setting of the 3D view, one block per realm. Nothing here touches the rules of the game.
 ///
 /// Each effect can be switched off on launch to see what it does, e.g. `-fx.bloom 0`:
-/// bloom, grade, rim, torch (the pool lights), lamp (the knight's own light), sky, variants, emblem, trim.
+/// bloom, grade, rim, torch (the pool lights), lamp (the knight's own light), sky, variants, emblem, trim,
+/// lava, flames, fog, scenery, particles, trails, dissolve.
 /// `-quality low` starts with the low-quality picture; phones that can't hold the pace get it by themselves.
 struct Look {
     /// Main colour: the light that falls on the stone. Kept near neutral, so the stone's own colour shows.
@@ -35,6 +36,14 @@ struct Look {
     var cracked: Int
     var worn: Int
     var wet: Int
+    /// The glow of pools and falls (w: how open the crust is), and of flames.
+    var heat: SIMD4<Float>
+    var fire: SIMD4<Float>
+    /// The mist that swallows pits and the edge of the world, and how thick it is.
+    var fog: SIMD3<Float>
+    var fogPower: Float
+    /// What the distant ruins are painted in. Dark and dull, so they never compete with the room.
+    var ruins: UIColor
 
     static func of(_ depth: Int) -> Look { realms[min(max(depth, 0), 2)] }
 
@@ -44,19 +53,22 @@ struct Look {
              rim: UIColor(hex: 0xff9a62), rimPower: 2600, lamp: UIColor(hex: 0xffe4c8), lampPower: 62000,
              sky: 0x3a3a46, horizon: 0x8a4a2a, window: 0xffd8b0, skyPower: 0.75,
              tint: SIMD4(1.02, 1.0, 0.98, 1.06), bloomFrom: 0.9, bloom: 0.7, vignette: 0.32, contrast: 0.24,
-             cracked: 16, worn: 18, wet: 3),
+             cracked: 16, worn: 18, wet: 3,
+             heat: SIMD4(1.0, 0.27, 0.035, 1.0), fire: SIMD4(1.0, 0.36, 0.06, 0), fog: SIMD3(0.050, 0.020, 0.012), fogPower: 0.95, ruins: UIColor(hex: 0x2a2320)),
         // Ossuary Wastes: weathered olive stone, pale bone, acid green.
         Look(sun: UIColor(hex: 0xf4f0e0), sunPower: 3900, torchPower: 1.35, torchWhite: 0.3,
              rim: UIColor(hex: 0xc4e0a0), rimPower: 2400, lamp: UIColor(hex: 0xfff0d8), lampPower: 62000,
              sky: 0x3c403a, horizon: 0x566a3e, window: 0xe8f0d0, skyPower: 0.75,
              tint: SIMD4(1.02, 1.0, 0.97, 0.98), bloomFrom: 0.9, bloom: 0.7, vignette: 0.32, contrast: 0.24,
-             cracked: 18, worn: 16, wet: 9),
+             cracked: 18, worn: 16, wet: 9,
+             heat: SIMD4(0.20, 0.78, 0.10, 0.9), fire: SIMD4(0.30, 0.90, 0.16, 0), fog: SIMD3(0.018, 0.032, 0.016), fogPower: 0.95, ruins: UIColor(hex: 0x23261d)),
         // Abyssal Throne: blue-black stone, violet magic, touches of cold silver and old gold.
         Look(sun: UIColor(hex: 0xdde6ff), sunPower: 4300, torchPower: 1.5, torchWhite: 0.25,
              rim: UIColor(hex: 0xa89cff), rimPower: 2400, lamp: UIColor(hex: 0xffecd8), lampPower: 66000,
              sky: 0x363c4c, horizon: 0x4c4480, window: 0xd8e4ff, skyPower: 0.8,
              tint: SIMD4(1.0, 1.0, 1.01, 1.0), bloomFrom: 0.9, bloom: 0.75, vignette: 0.3, contrast: 0.24,
-             cracked: 12, worn: 18, wet: 6),
+             cracked: 12, worn: 18, wet: 6,
+             heat: SIMD4(0.36, 0.18, 1.0, 0.9), fire: SIMD4(0.48, 0.28, 1.0, 0), fog: SIMD3(0.018, 0.016, 0.048), fogPower: 0.95, ruins: UIColor(hex: 0x1d2030)),
     ]
 
     // MARK: Switches

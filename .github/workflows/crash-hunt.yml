@@ -17,9 +17,8 @@ jobs:
       matrix:
         # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger
         include:
-          - { name: laps, plan: "laps,30,0,0", limit: 1500 }
-          - { name: loads, plan: "loads,30,0,0", limit: 1500 }
-          - { name: plain, plan: "laps,30,0,0", limit: 1500, extra: "-fx.dissolve 0" }
+          - { name: laps, plan: "laps,30,0,0", limit: 900 }
+          - { name: loads, plan: "loads,30,0,0", limit: 900 }
     name: hunt-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4

@@ -35,19 +35,23 @@ enum Living {
         }
     }
 
-    /// The body's own materials, with a burning edge; nil if they can't be made.
+    /// Built once and copied for every body. Building one per body and room was never given back by RealityKit: about
+    /// 1 MB more with every room.
+    private static let burning: CustomMaterial? = make("dissolve_surface", .lit, .zero)
+
+    /// The body's own colours and glow, with a burning edge; nil if that can't be made.
     static func dissolving(_ mats: [any RealityKit.Material], edge: SIMD3<Float>) -> [any RealityKit.Material]? {
-        guard Look.on("dissolve"), let lib = library else { return nil }
-        do {
-            return try mats.map { b in
-                var m = try CustomMaterial(from: b, surfaceShader: .init(named: "dissolve_surface", in: lib))
-                m.custom.value = SIMD4(edge, 0)
-                return m
-            }
-        } catch {
-            NSLog("CHECK no dissolve: %@", "\(error)")
-            return nil
+        guard Look.on("dissolve"), let mold = burning else { return nil }
+        var out: [any RealityKit.Material] = []
+        for b in mats {
+            guard let p = b as? PhysicallyBasedMaterial, let skin = p.baseColor.texture, let glow = p.emissiveColor.texture else { return nil }
+            var m = mold
+            m.baseColor = .init(tint: .white, texture: .init(skin.resource))
+            m.emissiveColor = .init(color: .white, texture: .init(glow.resource))
+            m.custom.value = SIMD4(edge, 0)
+            out.append(m)
         }
+        return out
     }
 
     /// Lets a material, which is a value, wait its turn to be let go of.

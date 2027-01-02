@@ -72,7 +72,7 @@ final class PostFX {
         }
         guard let half = half, let blurred = blurred else { return passthrough(ctx) }
         var p = params
-        if let e = ctx.commandBuffer.makeComputeCommandEncoder() {
+        if p.bloom > 0, let e = ctx.commandBuffer.makeComputeCommandEncoder() {
             e.setComputePipelineState(bright)
             e.setTexture(src, index: 0)
             e.setTexture(half, index: 1)
@@ -80,7 +80,7 @@ final class PostFX {
             dispatch(e, w, h, bright)
             e.endEncoding()
         }
-        blur.encode(commandBuffer: ctx.commandBuffer, sourceTexture: half, destinationTexture: blurred)
+        if p.bloom > 0 { blur.encode(commandBuffer: ctx.commandBuffer, sourceTexture: half, destinationTexture: blurred) }
         if let e = ctx.commandBuffer.makeComputeCommandEncoder() {
             e.setComputePipelineState(composite)
             e.setTexture(src, index: 0)

@@ -80,18 +80,18 @@ enum Paint {
     /// A tiny painted sky for image-based light: dim and cool above, warm glow near the horizon.
     static func ambient(_ depth: Int) -> EnvironmentResource? {
         if let r = ambients[depth] { return r }
-        let sky = [0x4a4048, 0x45443f, 0x43414e][min(depth, 2)], rim = [0xb0582c, 0x6a7a50, 0x6c62a0][min(depth, 2)]
+        let look = Look.of(depth), sky = UIColor(hex: look.sky), rim = UIColor(hex: look.horizon)
         let size = CGSize(width: 256, height: 128)
         let f = UIGraphicsImageRendererFormat()
         f.scale = 1
         f.opaque = true
         let img = UIGraphicsImageRenderer(size: size, format: f).image { c in
-            let cols = [UIColor(hex: UInt32(sky)).cgColor, UIColor(hex: UInt32(sky)).scaled(0.7).cgColor, UIColor(hex: UInt32(rim)).scaled(0.6).cgColor, UIColor(hex: 0x080605).cgColor]
+            let cols = [sky.cgColor, sky.scaled(0.7).cgColor, rim.scaled(0.6).cgColor, UIColor(hex: 0x080605).cgColor]
             let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols as CFArray, locations: [0, 0.35, 0.52, 0.62])!
             c.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [.drawsAfterEndLocation])
-            // A few soft windows give the steel something to reflect.
-            for (x, y, w) in [(40.0, 26.0, 26.0), (150, 18, 34), (215, 38, 18)] {
-                c.cgContext.setFillColor(UIColor(white: 0.85, alpha: 0.55).cgColor)
+            // Small bright windows: metal picks them out as sharp glints, while rough bone and cloth only blur them away.
+            for (x, y, w, a) in [(40.0, 26.0, 20.0, 0.9), (150, 18, 26, 0.8), (215, 38, 14, 1), (96, 44, 10, 0.8)] {
+                c.cgContext.setFillColor(UIColor(hex: look.window).withAlphaComponent(a).cgColor)
                 c.cgContext.fillEllipse(in: CGRect(x: x, y: y, width: w, height: w * 0.45))
             }
         }

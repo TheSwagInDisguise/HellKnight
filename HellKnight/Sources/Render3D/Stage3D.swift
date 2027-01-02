@@ -86,7 +86,8 @@ final class Stage3D {
         sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 42, depthBias: 2.5)
         sun.look(at: .zero, from: [-3.2, 6, 1.6], relativeTo: nil)
         root.addChild(sun)
-        rim.look(at: .zero, from: [4.5, 3.2, -4.5], relativeTo: nil)
+        // Nearly level: from 27 degrees up it stood exactly opposite the camera, and every paving stone mirrored it.
+        rim.look(at: .zero, from: [4.5, 1.5, -4.5], relativeTo: nil)
         root.addChild(rim)
         for _ in 0..<6 {
             let l = PointLight()
@@ -168,12 +169,23 @@ final class Stage3D {
         Actor3D.preload(names)
         view.environment.background = .color(pal.bg)
         view.environment.lighting.resource = Paint.ambient(depth)
-        view.environment.lighting.intensityExponent = 1.1
-        sun.light.color = [UIColor(hex: 0xffe2cc), UIColor(hex: 0xfff3dc), UIColor(hex: 0xf0ecff)][min(depth, 2)]
-        sun.light.intensity = 6200
-        rim.light.color = [UIColor(hex: 0xff9a66), UIColor(hex: 0xb8d89a), UIColor(hex: 0x9a90ff)][min(depth, 2)]
-        rim.light.intensity = [3600, 3600, 350][min(depth, 2)]      // the Abyss has a polished floor that would mirror it
-        fx.params.tint = [SIMD4(1.04, 1.0, 0.96, 1.08), SIMD4(1.03, 1.0, 0.95, 0.88), SIMD4(1.02, 0.98, 1.0, 0.9)][min(depth, 2)]
+        look = Look.of(depth)
+        view.environment.lighting.intensityExponent = Look.on("sky") ? look.skyPower : -8      // in stops
+        sun.light.color = look.sun
+        sun.light.intensity = look.sunPower
+        rim.light.color = look.rim
+        dress()
+    }
+
+    private var look = Look.of(0)
+
+    /// The parts that depend on the quality setting. Only lights and post-processing, never a material.
+    private func dress() {
+        rim.light.intensity = Look.on("rim") && !Look.low ? look.rimPower : 0
+        let grade = Look.on("grade")
+        fx.params = PostFX.Params(tint: grade ? look.tint : SIMD4(1, 1, 1, 1), threshold: look.bloomFrom,
+                                  bloom: Look.on("bloom") && !Look.low ? look.bloom : 0,
+                                  vignette: grade ? look.vignette : 0, contrast: grade ? look.contrast : 0)
     }
 
     @discardableResult
@@ -188,7 +200,7 @@ final class Stage3D {
 
     /// A piece that never moves or fades; joined with its neighbours before the first frame.
     func fixed(_ piece: String, at g: CGPoint, yaw: CGFloat = 0, height: CGFloat = 0) {
-        let flat = piece.hasPrefix("floor") || piece.hasPrefix("cell") || piece == "lava" || piece == "ledge" || piece == "pitwall"
+        let flat = piece.hasPrefix("floor") || piece.hasPrefix("cell") || ["crack", "worn", "wet", "trim", "corner", "emblem", "lava", "ledge", "pitwall"].contains(piece)
         let props = ["sconce", "banner", "spikeplate", "bones", "rubble", "candles", "carpet", "brazier", "fountain", "altar", "pedestal", "shards"].contains(piece)
         let span = Room.cs * 7
         let key = "\(Int(floor(g.x / span)))|\(Int(floor(g.y / span)))|\(flat)|\(props)"
@@ -210,6 +222,9 @@ final class Stage3D {
         builtAt = CACurrentMediaTime()
     }
 
+    /// Where the floor carries an emblem; nothing else is drawn on top of those.
+    private(set) var emblems: [CGPoint] = []
+
     /// Floor, pits, lava, blocks and outer ledges, straight from the same cells the game collides with.
     func buildFloor(_ room: Room, hash: (Int, Int) -> Int) {
         let paved: (Int, Int) -> Bool = { c, r in
@@ -217,17 +232,18 @@ final class Stage3D {
             return k == .floor || k == .block || k == .spikes
         }
         let quarter = CGFloat.pi / 2
+        let plan = FloorPlan(room, look: look, hash: hash)
+        emblems = plan.emblems
         for r in stride(from: 0, to: room.rows, by: 2) {
             for c in stride(from: 0, to: room.cols, by: 2) {
                 let cells = [(c, r), (c + 1, r), (c, r + 1), (c + 1, r + 1)]
-                if cells.allSatisfy({ paved($0.0, $0.1) }) {
-                    let h = hash(c, r)
+                if let t = plan.tiles[FloorPlan.key(c, r)] {
                     let q = room.cellRect(c, r)
-                    fixed("floor\(h % 3)", at: CGPoint(x: q.maxX, y: q.maxY), yaw: CGFloat(h / 3 % 4) * quarter)
+                    fixed(t.piece, at: CGPoint(x: q.maxX, y: q.maxY), yaw: CGFloat(t.turn) * quarter)
                 } else {
                     for (cc, rr) in cells where paved(cc, rr) {
                         let h = hash(cc, rr)
-                        fixed("cell\(h % 2)", at: room.center(cc, rr), yaw: CGFloat(h / 2 % 4) * quarter)
+                        fixed(Look.on("variants") && h % 100 < look.cracked * 2 ? "cell1" : "cell0", at: room.center(cc, rr), yaw: CGFloat(h / 2 % 4) * quarter)
                     }
                 }
             }
@@ -468,12 +484,14 @@ final class Stage3D {
         let d = Float(dt)
         clock += d
         graves.removeAll { $0.until < drawn }
-        joinChunks()
-        aim(game)
         measure(d)
+        spent = []
+        timed("room pieces") { joinChunks() }
+        aim(game)
         syncAuras(game)
-        syncActors(game, d)
+        timed("characters") { syncActors(game, d) }
         syncLights(game)
+        let flatsFrom = CACurrentMediaTime()
         for b in boards { b.update() }
         boards.removeAll { b in
             if !b.alive() { bury(b.entity); return true }
@@ -484,20 +502,33 @@ final class Stage3D {
             if f.gone { bury(f.entity); return true }
             return false
         }
+        spent.append(("ground effects", CACurrentMediaTime() - flatsFrom))
         overlays.removeAll { o in
             if !o.alive() { o.node.removeFromParent(); return true }
             if o.node.parent == nil { game.topLayer.addChild(o.node) }
             o.node.position = project(o.ground(), o.height)
             return false
         }
-        syncShots(game)
+        timed("shots") { syncShots(game) }
         syncRoom(game, d)
+    }
+
+    /// What the last frame's mirroring took, part by part, so a stall can say where it came from.
+    private var spent: [(String, Double)] = []
+    private func timed(_ what: String, _ work: () -> Void) {
+        let t = CACurrentMediaTime()
+        work()
+        spent.append((what, CACurrentMediaTime() - t))
     }
 
     /// Live frame rate and memory, for judging the preview on a real phone.
     private func measure(_ dt: Float) {
         let now = CACurrentMediaTime()
         if lastFrame > 0 { worst = max(worst, now - lastFrame) }
+        if RenderMode.showsStats, lastFrame > 0, now - lastFrame > 0.1 {
+            let parts = spent.filter { $0.1 > 0.002 }.map { "\($0.0) \(Int($0.1 * 1000))" }.joined(separator: ", ")
+            NSLog("CHECK hitch %d ms, %.1f s after the room was built, in our part: %@", Int((now - lastFrame) * 1000), now - builtAt, parts)
+        }
         lastFrame = now
         frames += 1
         guard now - since >= 1 else { return }
@@ -523,6 +554,10 @@ final class Stage3D {
         guard slow >= 4, step < 3 else { return }
         slow = 0
         step += 1
+        if step >= 2 && !Look.low {
+            Look.low = true
+            dress()
+        }
         view.contentScaleFactor = UIScreen.main.scale * [1, 0.8, 0.66, 0.55][step]
         print("ADAPT step \(step) at \(Int(fps)) fps")
     }
@@ -570,25 +605,26 @@ final class Stage3D {
             if l.alpha > 0.02 && s > 0.02 { found.append((l, s)) }
         }
         found.sort { $0.s > $1.s }
-        let cut = found.count > 5 ? found[5].s : 0
+        let most = Look.poolLights
+        let cut = found.count > most && most > 0 ? found[most].s : 0
         for (i, p) in pool.enumerated() {
             if i == 0 {
-                p.light.color = UIColor(hex: 0xffdcb4)
+                p.light.color = look.lamp
                 p.light.attenuationRadius = 7
-                p.light.intensity = 70000
+                p.light.intensity = Look.on("lamp") ? look.lampPower : 0
                 p.position = Ground.p(c + CGPoint(x: -55, y: -55), 150)
                 continue
             }
-            guard i - 1 < min(5, found.count) else {
+            guard i - 1 < min(most, found.count) else {
                 p.light.intensity = 0
                 continue
             }
             let f = found[i - 1]
             let fade = cut > 0 ? clamp((f.s - cut) / (cut * 0.3), 0, 1) : 1
             // Full-strength green or violet light would dye the whole room and everyone in it.
-            p.light.color = Paint.mix(f.l.color, UIColor(hex: 0xfff0dc), game.runData.depth == 0 ? 0 : 0.4)
+            p.light.color = Paint.mix(f.l.color, UIColor(hex: 0xfff0dc), look.torchWhite)
             p.light.attenuationRadius = max(1.5, Float(f.l.radius) * Ground.scale * 1.7)
-            p.light.intensity = Float(f.l.alpha * fade) * 190000 * powf(Float(f.l.radius) / 340, 1.6)
+            p.light.intensity = Float(f.l.alpha * fade) * 190000 * look.torchPower * powf(Float(f.l.radius) / 340, 1.6)
             p.position = Ground.p(f.l.ground, max(26, f.l.height * Ground.upright)) + f.l.push
         }
     }
@@ -676,6 +712,7 @@ final class Stage3D {
 }
 
 private extension GroundLight {
-    /// Wall torches sit on the wall line; pull their light a little into the room.
-    var push: SIMD3<Float> { height >= 95 ? SIMD3(-0.5, 0.15, 0.5) : .zero }
+    /// Wall torches sit on the wall line. Their light stands well inside the room, or it burns out the stones beside it
+    /// and leaves the floor dark.
+    var push: SIMD3<Float> { height >= 95 ? SIMD3(-1.15, 0.1, 1.15) : .zero }
 }

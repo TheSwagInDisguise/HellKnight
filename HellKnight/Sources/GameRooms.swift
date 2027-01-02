@@ -498,7 +498,7 @@ extension GameScene {
             r += 1
         }
         let mid = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
-        if room.cellAt(mid) == .floor && room.type != .shop {
+        if room.cellAt(mid) == .floor && room.type != .shop && stage?.emblems.contains(where: { $0.distance(to: mid) < 200 }) != true {
             let rune = SKSpriteNode(texture: Tex.sigil(), size: CGSize(width: 300, height: 300))
             rune.position = mid
             rune.color = pal.accent

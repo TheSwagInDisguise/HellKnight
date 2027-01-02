@@ -99,6 +99,7 @@ final class Stage3D {
         beat = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] ev in
             guard let s = self else { return }
             s.calmFrames = ev.deltaTime < 0.1 ? s.calmFrames + 1 : 0
+            s.drawn += 1
             // A stall while a chamber loads says nothing about the pace the phone can keep.
             guard s.beats >= 0, ev.deltaTime < 0.1 else { return }
             s.beats += 1
@@ -120,14 +121,39 @@ final class Stage3D {
     private(set) var resetAt = 0.0, builtAt = 0.0
     var isDrawn: Bool { (chunks.isEmpty && calmFrames >= 6) || (chunks.isEmpty && CACurrentMediaTime() - builtAt > 1.5) || CACurrentMediaTime() - resetAt > 8 }
 
+    // MARK: Letting go
+
+    /// RealityKit draws on its own thread, a frame or more behind. Whatever leaves the scene is kept until that thread
+    /// must be done with it. `-grave n` sets how many frames; `-hush 1` also keeps effects out of the shadow map.
+    private static let graceFrames = UserDefaults.standard.integer(forKey: "grave")
+    private static let hush = UserDefaults.standard.bool(forKey: "hush")
+    private var graves: [(thing: AnyObject, until: Int)] = []
+    private var drawn = 0
+
+    func bury(_ e: Entity, _ also: AnyObject? = nil) {
+        e.removeFromParent()
+        keep(e)
+        if let a = also { keep(a) }
+    }
+
+    func keep(_ thing: AnyObject) {
+        if Stage3D.graceFrames > 0 { graves.append((thing, drawn + Stage3D.graceFrames)) }
+    }
+
+    /// Glows, slashes and floor marks have no business in the shadow map.
+    static func unshadowed(_ m: ModelEntity) {
+        if hush { m.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+    }
+
     // MARK: Room lifecycle
 
     static let bosses = ["gorrath", "vexis", "malphor"]
     static func knight(_ w: WeaponKind) -> String { ["knight", "knight_pike", "knight_fists"][w.rawValue] }
 
     func reset(_ pal: Palette, depth: Int, weapon: WeaponKind, foes: Set<EnemyKind>) {
-        for c in Array(roomRoot.children) { c.removeFromParent() }
-        for c in Array(actorRoot.children) { c.removeFromParent() }
+        for c in Array(roomRoot.children) { bury(c) }
+        for c in Array(actorRoot.children) { bury(c) }
+        actors.values.forEach(keep)
         actors = [:]; boards = []; flats = []; shots = [:]; overlays = []; fades = []; flames = []
         urns = []; gates = []; spikeSet = []; ghosts = []; chunks = [:]; auras = []
         calmFrames = 0
@@ -441,6 +467,7 @@ final class Stage3D {
     func sync(_ game: GameScene, _ dt: CGFloat) {
         let d = Float(dt)
         clock += d
+        graves.removeAll { $0.until < drawn }
         joinChunks()
         aim(game)
         measure(d)
@@ -449,12 +476,12 @@ final class Stage3D {
         syncLights(game)
         for b in boards { b.update() }
         boards.removeAll { b in
-            if !b.alive() { b.entity.removeFromParent(); return true }
+            if !b.alive() { bury(b.entity); return true }
             return false
         }
         for f in flats { f.update(in: game.world) }
         flats.removeAll { f in
-            if f.gone { f.entity.removeFromParent(); return true }
+            if f.gone { bury(f.entity); return true }
             return false
         }
         overlays.removeAll { o in
@@ -513,7 +540,7 @@ final class Stage3D {
         for (k, a) in actors {
             if a.isPlayer { continue }
             guard let e = a.owner, e.parent != nil else {
-                a.entity.removeFromParent()
+                bury(a.entity, a)
                 actors[k] = nil
                 continue
             }
@@ -527,7 +554,7 @@ final class Stage3D {
         }
         ghosts = ghosts.compactMap { g in
             let t = g.t - dt
-            if t <= 0 { g.e.removeFromParent(); return nil }
+            if t <= 0 { bury(g.e); return nil }
             g.e.components.set(OpacityComponent(opacity: t / 0.2 * 0.35))
             return (g.e, t)
         }
@@ -575,6 +602,7 @@ final class Stage3D {
                 for (size, white, alpha) in [(0.5, 0.7, 1), (1, 0, 0.75), (1.6, 0, 0.25)] as [(Float, CGFloat, Float)] {
                     let m = ModelEntity(mesh: Paint.sphere, materials: [Paint.glow(pr.tint, white)])
                     m.scale = SIMD3(repeating: size)
+                    Stage3D.unshadowed(m)
                     if alpha < 1 { m.components.set(OpacityComponent(opacity: alpha)) }
                     e.addChild(m)
                 }
@@ -585,6 +613,7 @@ final class Stage3D {
                 let len = Float(pr.art.size.width) * Ground.scale * 1.6
                 let streak = ModelEntity(mesh: .generateBox(size: [len, 0.035, 0.035], cornerRadius: 0.015), materials: [Paint.glow(pr.hostile ? UIColor(hex: 0xff5a3a) : pr.tint, 0.2)])
                 streak.position.x = -len * 0.75
+                Stage3D.unshadowed(streak)
                 streak.components.set(OpacityComponent(opacity: 0.45))
                 e.addChild(streak)
             }
@@ -593,7 +622,7 @@ final class Stage3D {
         }
         for (k, s) in shots {
             if s.node.dead || s.node.parent == nil {
-                s.e.removeFromParent()
+                bury(s.e)
                 shots[k] = nil
                 continue
             }
@@ -624,7 +653,7 @@ final class Stage3D {
         urns.removeAll { u in
             if u.node.broken {
                 fixed("shards", at: u.node.position, yaw: rnd(0, 6))
-                u.e.removeFromParent()
+                bury(u.e)
                 return true
             }
             return false

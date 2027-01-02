@@ -1,0 +1,69 @@
+name: Crash hunt
+
+# Wears out one part of the 3D view at a time. Runs only for commits marked [hunt].
+on: push
+
+concurrency:
+  group: crash-hunt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hunt:
+    if: contains(github.event.head_commit.message, '[hunt]')
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger
+        include:
+          - { name: effects, plan: "flats,0,0,0 shots,0,0,0 ghosts,0,0,0 flats,30,0,0 shots,30,0,0" }
+          - { name: foes, plan: "foes,0,0,0 foes,0,0,0 foes,30,0,0 foes,30,0,0 opacity,0,0,0" }
+          - { name: rooms, plan: "rooms,0,0,0 rooms,0,0,0 rooms,30,0,0 rooms,30,0,0" }
+          - { name: all, plan: "all,0,0,0 all,0,0,0 all,30,0,0 all,0,1,0 all,30,1,0" }
+          - { name: debugger, plan: "foes,0,0,1 all,0,0,1 rooms,0,0,1 flats,0,0,1" }
+    name: hunt-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Boot and build
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 16 Pro \(" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcodebuild -project HellKnight.xcodeproj -scheme HellKnight -configuration Debug -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath simbuild build > sim.log 2>&1 || { grep -E "error:" -A 4 sim.log | head -100; exit 1; }
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/HellKnight.app
+      - name: Hunt
+        run: |
+          D=~/Library/Logs/DiagnosticReports
+          export SIMCTL_CHILD_MallocScribble=1 SIMCTL_CHILD_MallocPreScribble=1
+          for p in ${{ matrix.plan }}; do
+            IFS=, read PART GRAVE HUSH DBG <<< "$p"
+            rm -f $D/HellKnight*.ips
+            ARGS="-shot hunt -hunt $PART -renderer 3d -stats 1 -grave $GRAVE -hush $HUSH"
+            if [ "$DBG" = 1 ]; then
+              PID=$(SIMCTL_CHILD_MallocStackLogging=1 xcrun simctl launch --wait-for-debugger "$UDID" com.hellknight.game $ARGS | awk '{print $NF}')
+              lldb -b -p "$PID" -o continue -k "bt 12" -k "thread backtrace -c 30 1" -k "command script import tools/whofreed.py" > "dbg_$PART.txt" 2>&1 &
+              LIMIT=480
+            else
+              PID=$(xcrun simctl launch "$UDID" com.hellknight.game $ARGS | awk '{print $NF}')
+              LIMIT=330
+            fi
+            T0=$(date +%s); END=survived
+            while [ $(( $(date +%s) - T0 )) -lt $LIMIT ]; do
+              sleep 5
+              kill -0 "$PID" 2> /dev/null || { END=CRASHED; break; }
+              [ "$DBG" = 1 ] && grep -q "STOPPED" "dbg_$PART.txt" && { END=CRASHED; sleep 90; break; }
+            done
+            echo "HUNT part=$PART grave=$GRAVE hush=$HUSH dbg=$DBG $END after $(( $(date +%s) - T0 ))s"
+            xcrun simctl spawn "$UDID" log show --last 9m --style compact --predicate "processID == $PID AND eventMessage CONTAINS \"CHECK hunt\"" | tail -1
+            [ "$DBG" = 1 ] && cut -c1-1500 "dbg_$PART.txt" | tail -150
+            if [ "$END" = CRASHED ] && [ "$DBG" = 0 ]; then
+              sleep 25
+              for f in $D/HellKnight*.ips; do [ -f "$f" ] && python3 tools/crashlog.py "$f" | cut -c1-200 | head -24; done
+            fi
+            xcrun simctl terminate "$UDID" com.hellknight.game || true
+            kill -9 "$PID" 2> /dev/null || true
+            sleep 3
+          done

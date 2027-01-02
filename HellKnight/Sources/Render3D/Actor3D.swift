@@ -116,7 +116,10 @@ final class Actor3D {
     /// Holding on to recent rooms' models would shorten the wait at a door, but RealityKit's drawing thread then reads
     /// freed materials: the game crashed in 7 of about 13 robot games that did it, and in none of 7 that did not.
     static func preload(_ names: [String]) {
-        templates = templates.filter { names.contains($0.key) }
+        for (n, t) in templates where !names.contains(n) {
+            Stage3D.shared?.keep(t)
+            templates[n] = nil
+        }
         for n in names where templates[n] == nil {
             templates[n] = try? Entity.load(named: n)
             _ = ClipSet.get(n)

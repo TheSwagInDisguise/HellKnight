@@ -162,6 +162,7 @@ extension GameScene {
         shotTimer += dt
         player.invuln = 1.08      // a value where the untouchable blink is in its solid phase
         if shot == "foes" || shot == "foes2" { return }
+        if shot == "hunt" { return Hunt.step(self, dt) }
         if shotTimer < 1.6 {
             controls.move = CGPoint(x: -0.2, y: 0.9)
         } else {

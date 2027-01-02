@@ -146,7 +146,8 @@ final class Flat {
             // Stains and floor markings aren't lights: hold them down to the level of the lit stone.
             if n.texture != nil && n.blendMode != .add && n.zPosition < 1.5 { tint = Paint.mix(tint, .black, 0.55) }
             let q = ModelEntity(mesh: Paint.ground, materials: [Paint.material(texture: n.texture, tint: tint, add: n.blendMode == .add)])
-            quad?.removeFromParent()
+            if let old = quad { Stage3D.shared?.bury(old) }
+            Stage3D.unshadowed(q)
             entity.addChild(q)
             quad = q
         }
@@ -196,7 +197,8 @@ final class Board {
                 m.opacityThreshold = 0.35
             }
             let q = ModelEntity(mesh: Paint.upright, materials: [m])
-            quad?.removeFromParent()
+            if let old = quad { Stage3D.shared?.bury(old) }
+            Stage3D.unshadowed(q)
             entity.addChild(q)
             quad = q
         }
@@ -222,6 +224,7 @@ enum Kit {
         let d = min(max(depth, 0), 2)
         guard d != realm else { return }
         realm = d
+        for p in pieces.values { Stage3D.shared?.keep(p) }
         pieces = [:]
         let set = ["cinder", "ossuary", "abyss"][d]
         for file in [set + "_kit", set + "_props"] {

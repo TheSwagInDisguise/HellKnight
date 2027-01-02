@@ -9,6 +9,14 @@ enum Hunt {
 
     private static func on(_ s: String) -> Bool { what == s || what == "all" }
 
+    /// Who a room of the lap tests holds, as in play: that realm's foes, and now and then its guardian.
+    /// `laps` brings them in, `loads` only loads their models.
+    static func cast(_ depth: Int) -> [EnemyKind] {
+        guard what == "laps" || what == "loads" else { return [] }
+        let sets: [[EnemyKind]] = [[.imp, .hound, .slagcaster, .wisp], [.archer, .crawler, .warden, .priest], [.stalker, .gloomeye, .brute, .imp]]
+        return sets[depth % 3] + (made % 5 == 0 ? [.boss] : [])
+    }
+
     static func step(_ g: GameScene, _ dt: CGFloat) {
         guard let p = g.player, let room = g.room else { return }
         clock += dt
@@ -59,18 +67,15 @@ enum Hunt {
                 if live.count > 5 { g.killEnemy(live[0], rewards: false) }
             }
         }
-        if on("rooms") || what == "laps" {
+        if on("rooms") || what == "laps" || what == "loads" {
             roomClock += dt
             if roomClock > 2.5 {
                 roomClock = 0
                 g.runData.depth = (g.runData.depth + 1) % 3
                 made += 1
                 g.buildRoom()
-                if what == "laps" {     // as rooms are in play: with that realm's foes, and now and then its guardian
-                    let sets: [[EnemyKind]] = [[.imp, .hound, .slagcaster, .wisp], [.archer, .crawler, .warden, .priest], [.stalker, .gloomeye, .brute, .imp]]
-                    for k in sets[g.runData.depth] { g.finishSpawn(k, at: spot()) }
-                    if made % 5 == 0 { g.finishSpawn(.boss, at: c) }
-                }
+                if what == "laps" { for k in cast(g.runData.depth) { g.finishSpawn(k, at: spot()) } }
+                NSLog("CHECK hunt %@ room %d realm %d, %d MB, %@", what, made, g.runData.depth, Stage3D.megabytes(), g.stage?.census ?? "")
             }
         }
     }

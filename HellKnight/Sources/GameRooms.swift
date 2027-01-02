@@ -60,6 +60,7 @@ extension GameScene {
         waves = type == .combat && shot == nil ? generateWaves() : []
         var foes = Set<EnemyKind>()
         for w in waves { foes.formUnion(w) }
+        if shot == "hunt" { foes.formUnion(Hunt.cast(runData.depth)) }
         if type == .boss { foes = [.boss, .imp, .wisp] }
         task = pickTask()
         if task != .none { foes.formUnion([.totem, .imp, .archer, .wisp, .crawler, .stalker]) }

@@ -674,7 +674,7 @@ final class Stage3D {
         guard now - since >= 1 else { return }
         let mb = Stage3D.megabytes()
         stats.isHidden = !RenderMode.showsStats
-        stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB"
+        stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB   \(max(0, actors.count - 1)) foes   \(flats.count) marks   detail \(4 - step)/4"
         ease(Double(frames) / (now - since))
         since = now
         frames = 0
@@ -696,7 +696,8 @@ final class Stage3D {
         #if targetEnvironment(simulator)
         guard UserDefaults.standard.bool(forKey: "adapt") else { return }
         #endif
-        slow = fps < 52 ? slow + 1 : max(0, slow - 1)
+        // A second under 38 counts double: in the thick of a fight, waiting any longer would be worse than a softer picture.
+        slow = fps < 38 ? slow + 2 : (fps < 52 ? slow + 1 : max(0, slow - 1))
         guard slow >= 4, step < 3 else { return }
         slow = 0
         step += 1

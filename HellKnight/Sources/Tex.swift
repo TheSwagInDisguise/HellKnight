@@ -6,6 +6,13 @@ import UIKit
 enum Tex {
     private static var cache: [String: SKTexture] = [:]
 
+    /// Lets go of every drawn picture that nothing on screen still holds. Each realm paints its own, and keeping them
+    /// all made the game heavier with every descent.
+    static func forget() { cache = [:] }
+    static var weight: String {
+        "\(cache.count) pictures, \(Int(cache.values.reduce(0) { $0 + $1.size().width * $1.size().height * renderScale * renderScale * 4 } / 1_048_576)) MB"
+    }
+
     /// Screen width of one 128-unit ground segment of wall, its vertical rise, and wall height.
     static let segW: CGFloat = 128 * isoK
     static let segRise: CGFloat = 128 * isoK * 0.5

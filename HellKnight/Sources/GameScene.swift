@@ -6,6 +6,10 @@ enum GameState { case playing, choosing, transition, dead, victory, paused }
 final class GameScene: BaseScene {
     let runData: RunState
     let isoRoot = SKNode()
+    /// The realm whose drawn pictures are in memory.
+    static var paintedRealm = -1
+    deinit { NSLog("CHECK a game scene was let go") }
+
     let world = SKNode()
     let topLayer = SKNode()
     let cam = SKCameraNode()

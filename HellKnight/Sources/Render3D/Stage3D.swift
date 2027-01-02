@@ -202,7 +202,8 @@ final class Stage3D {
         fx.params = PostFX.Params(tint: grade ? look.tint : SIMD4(1, 1, 1, 1), threshold: look.bloomFrom,
                                   bloom: Look.on("bloom") && !Look.low ? look.bloom : 0,
                                   vignette: grade ? look.vignette : 0, contrast: grade ? look.contrast : 0)
-        fx.params.fog = SIMD4(look.fog, Look.on("fog") && !Look.low ? look.fogPower : 0)
+        // Off unless asked for with `-fx.fog 1`: the simulator has no depth to read, so nobody has seen it working yet.
+        fx.params.fog = SIMD4(look.fog, UserDefaults.standard.bool(forKey: "fx.fog") && !Look.low ? look.fogPower : 0)
         fx.params.box = box
     }
 
@@ -671,12 +672,7 @@ final class Stage3D {
         lastFrame = now
         frames += 1
         guard now - since >= 1 else { return }
-        var info = task_vm_info_data_t()
-        var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let ok = withUnsafeMutablePointer(to: &info) { p in
-            p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
-        }
-        let mb = ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+        let mb = Stage3D.megabytes()
         stats.isHidden = !RenderMode.showsStats
         stats.text = "\(Int((Double(frames) / (now - since)).rounded())) fps   worst \(Int(worst * 1000)) ms   \(mb) MB"
         ease(Double(frames) / (now - since))
@@ -684,6 +680,17 @@ final class Stage3D {
         frames = 0
         worst = 0
     }
+
+    /// What iOS counts against the game.
+    static func megabytes() -> Int {
+        var info = task_vm_info_data_t()
+        var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let ok = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
+        }
+        return ok == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : 0
+    }
+
     /// Phones that can't hold the frame rate get a slightly softer picture instead of a slower game.
     private func ease(_ fps: Double) {
         #if targetEnvironment(simulator)

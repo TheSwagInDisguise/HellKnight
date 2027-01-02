@@ -148,7 +148,7 @@ jobs:
           elif [ "$V" != 3d ]; then
             SHOTS=""; WAIT=0
           else
-            SHOTS="title settings resume guide sanctum chronicle feats daily talk speech boon forms slice empty0 empty1 empty2 fight0 fight1 fight2 game foes foes2 hold seals champ0 champ1 champ2 pike fists boss game1 boss1 game2 boss2 rest altar shop"; WAIT=14
+            SHOTS="title settings resume packed guide sanctum chronicle feats daily talk speech boon forms slice empty0 empty1 empty2 fight0 fight1 fight2 game foes foes2 hold seals champ0 champ1 champ2 pike fists boss game1 boss1 game2 boss2 rest altar shop"; WAIT=14
           fi
           for s in $SHOTS; do
             for try in 1 2; do

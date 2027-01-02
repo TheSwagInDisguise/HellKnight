@@ -64,6 +64,12 @@ extension GameScene {
         task = pickTask()
         if task != .none { foes.formUnion([.totem, .imp, .archer, .wisp, .crawler, .stalker]) }
         NSLog("CHECK enter d%d r%d %@ %@", runData.depth, runData.room, "\(type) \(task)", foes.map { "\($0)" }.sorted().joined(separator: ","))
+        if GameScene.paintedRealm != runData.depth {
+            GameScene.paintedRealm = runData.depth
+            NSLog("CHECK memory %d MB before letting go: drawn %@, in 3D %d", Stage3D.megabytes(), Tex.weight, Paint.weight)
+            Tex.forget()
+            Paint.forget()
+        }
         stage?.reset(pal, depth: runData.depth, weapon: runData.weapon, foes: foes)
         if stage != nil { warmEffects() }
         drawRoom(pal)

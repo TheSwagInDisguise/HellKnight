@@ -53,6 +53,13 @@ enum Paint {
         return r
     }
 
+    /// The 3D copies of drawn pictures go with them, once the drawing thread is done.
+    static func forget() {
+        for t in textures.values { Stage3D.shared?.keep(t.1) }
+        textures = [:]
+    }
+    static var weight: Int { textures.count }
+
     /// Uploads pictures while the screen is still dark. The first use of each would otherwise stall a fight.
     static func warm(_ all: [SKTexture]) { for t in all { _ = texture(t) } }
 

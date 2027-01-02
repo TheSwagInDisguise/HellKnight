@@ -91,6 +91,18 @@ enum ShotMode {
             case "foes2":
                 run.depth = 0
                 run.room = 2
+            case "packed":      // the pause screen after many descents, with everything there is to carry
+                run.lap = 5
+                run.souls = 212
+                run.paid = 1480
+                run.damageMult = 14.34
+                run.revives = 2
+                run.slots[.special] = Boon(kind: .slot(.special, .pyre), rarity: .legendary)
+                run.slots[.cast] = Boon(kind: .slot(.cast, .umbral), rarity: .common)
+                for p in Passive.allCases { run.passives[p] = .legendary }
+                run.duos = Duo.allCases
+                run.relics = Relic.allCases
+                run.room = 1
             case "empty0", "empty1", "empty2", "fight0", "fight1", "fight2":     // the same hall in each realm, for before and after
                 run.depth = Int(shot.suffix(1)) ?? 0
                 run.room = 2
@@ -163,6 +175,10 @@ extension GameScene {
         for (i, k) in kinds.enumerated() {
             let a = CGFloat(i) / CGFloat(kinds.count) * 2 * .pi + 0.4
             finishSpawn(k, at: room.resolve(c + CGPoint(angle: a, length: rnd(170, 280)), 40))
+        }
+        if shot == "packed" {
+            run(.sequence([.wait(forDuration: 1), .run { [weak self] in self?.showPause() }]))
+            return
         }
         if shot == "boon" {
             let m = SKNode()

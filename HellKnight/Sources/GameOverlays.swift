@@ -327,7 +327,8 @@ extension GameScene {
         let o = makeOverlay()
         addHeading(o, "PAUSED", "", color: Ink.bone, y: H / 2 - 30)
 
-        let pw = min(560, W - 60)
+        let carried = runData.slots.count + runData.passives.count + runData.duos.count + runData.relics.count
+        let pw = carried > 14 ? min(860, W - 110) : min(560, W - 60)
         let ph = H - 150
         let panel = SKSpriteNode(texture: Tex.panel(pw, ph), size: CGSize(width: pw + 8, height: ph + 8))
         panel.position = CGPoint(x: 0, y: -8)
@@ -345,7 +346,7 @@ extension GameScene {
         for pa in Passive.allCases {
             if let r = runData.passives[pa] { items.append((Tex.icon(.boon(pa.patron)), nil, pa.name, r.color)) }
         }
-        for du in runData.duos { items.append((Tex.icon(.boon(du.pair.first ?? .pyre)), nil, "\(du.name) (\(du.pair.map { $0.short }.joined(separator: " & ")))", du.color)) }
+        for du in runData.duos { items.append((Tex.icon(.boon(du.pair.first ?? .pyre)), nil, carried > 14 ? du.name : "\(du.name) (\(du.pair.map { $0.short }.joined(separator: " & ")))", du.color)) }
         for rel in runData.relics { items.append((Tex.icon(.relic), rel.color, rel.name, Ink.bone)) }
         if items.isEmpty {
             let l = makeLabel("No boons yet. Clear chambers to earn them.", size: 14, color: Ink.bone, font: Font.medium)

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger
+        # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger; or shots to take
         include:
           - { name: burn, shots: "burn0 burn1 burn2 slice champ0" }
           - { name: loads, plan: "loads,30,0,0", limit: 900 }

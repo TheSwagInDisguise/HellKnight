@@ -1,7 +1,7 @@
 import SpriteKit
 
 /// Wears out one part of the 3D view at a time, to find what crashes RealityKit's drawing thread.
-/// Launch with `-shot hunt -hunt flats|shots|foes|ghosts|opacity|rooms|all`.
+/// Launch with `-shot hunt -hunt flats|shots|foes|ghosts|opacity|rooms|laps|all`.
 enum Hunt {
     private static let what = UserDefaults.standard.string(forKey: "hunt") ?? "all"
     private static var clock: CGFloat = 0, foeClock: CGFloat = 0, roomClock: CGFloat = 0, beat: CGFloat = 0
@@ -15,7 +15,7 @@ enum Hunt {
         beat += dt
         if beat > 20 {
             beat = 0
-            NSLog("CHECK hunt %@ %ds made %d", what, Int(clock), made)
+            NSLog("CHECK hunt %@ %ds made %d, %d MB, in 3D %@", what, Int(clock), made, Stage3D.megabytes(), g.stage?.census ?? "")
         }
         let c = CGPoint(x: room.bounds.midX, y: room.bounds.midY)
         let hue = UIColor(hue: rnd(0, 1), saturation: 0.8, brightness: 1, alpha: 1)
@@ -59,13 +59,18 @@ enum Hunt {
                 if live.count > 5 { g.killEnemy(live[0], rewards: false) }
             }
         }
-        if on("rooms") {
+        if on("rooms") || what == "laps" {
             roomClock += dt
             if roomClock > 2.5 {
                 roomClock = 0
                 g.runData.depth = (g.runData.depth + 1) % 3
                 made += 1
                 g.buildRoom()
+                if what == "laps" {     // as rooms are in play: with that realm's foes, and now and then its guardian
+                    let sets: [[EnemyKind]] = [[.imp, .hound, .slagcaster, .wisp], [.archer, .crawler, .warden, .priest], [.stalker, .gloomeye, .brute, .imp]]
+                    for k in sets[g.runData.depth] { g.finishSpawn(k, at: spot()) }
+                    if made % 5 == 0 { g.finishSpawn(.boss, at: c) }
+                }
             }
         }
     }

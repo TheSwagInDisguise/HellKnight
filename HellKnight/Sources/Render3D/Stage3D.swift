@@ -681,6 +681,12 @@ final class Stage3D {
         worst = 0
     }
 
+    /// How much there is of everything that comes and goes, to tell a leak from a cache.
+    var census: String {
+        func count(_ e: Entity) -> Int { e.children.reduce(1) { $0 + count($1) } }
+        return "\(count(root)) entities, \(graves.count) kept, \(actors.count) actors, \(flats.count) flats, \(overlays.count) labels, \(Paint.weight) pictures"
+    }
+
     /// What iOS counts against the game.
     static func megabytes() -> Int {
         var info = task_vm_info_data_t()

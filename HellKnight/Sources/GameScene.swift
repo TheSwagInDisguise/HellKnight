@@ -8,6 +8,8 @@ final class GameScene: BaseScene {
     let isoRoot = SKNode()
     /// The realm whose drawn pictures are in memory.
     static var paintedRealm = -1
+    /// Asked to pause while a room was loading; done as soon as it is there.
+    var pauseOwed = false
     deinit { NSLog("CHECK a game scene was let go") }
 
     let world = SKNode()
@@ -36,7 +38,7 @@ final class GameScene: BaseScene {
     /// Set when a task ends the fight, so foes still climbing out of their portals never arrive.
     var abortSpawns = false
     var roomHits = 0
-    private var veiled = false
+    private(set) var veiled = false
     var strikes = 0
     var shakeAmt: CGFloat = 0
     var camBase = CGPoint.zero
@@ -114,6 +116,10 @@ final class GameScene: BaseScene {
                 NSLog("CHECK dark: built in %d ms, then waited %d ms", Int((s.builtAt - s.resetAt) * 1000), Int((CACurrentMediaTime() - s.builtAt) * 1000))
             }
             self.hud.fade(to: 0, duration: duration, completion: done)
+            if self.pauseOwed {
+                self.pauseOwed = false
+                self.showPause()
+            }
         }]))
     }
 

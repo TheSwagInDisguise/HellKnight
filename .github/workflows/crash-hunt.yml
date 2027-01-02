@@ -17,9 +17,8 @@ jobs:
       matrix:
         # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger
         include:
-          - { name: rooms1, plan: "rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0" }
-          - { name: rooms2, plan: "rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0" }
-          - { name: rooms3, plan: "rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0 rooms,0,0,0 rooms,30,0,0" }
+          - { name: rooms, plan: "rooms,30,0,0" }
+          - { name: laps, plan: "laps,30,0,0" }
     name: hunt-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +54,7 @@ jobs:
               [ "$DBG" = 1 ] && grep -q "STOPPED" "dbg_$PART.txt" && { END=CRASHED; sleep 90; break; }
             done
             echo "HUNT part=$PART grave=$GRAVE hush=$HUSH dbg=$DBG $END after $(( $(date +%s) - T0 ))s"
-            xcrun simctl spawn "$UDID" log show --last 9m --style compact --predicate "processID == $PID AND eventMessage CONTAINS \"CHECK hunt\"" | tail -1
+            xcrun simctl spawn "$UDID" log show --last 9m --style compact --predicate "processID == $PID AND eventMessage CONTAINS \"CHECK hunt\"" | tail -40
             [ "$DBG" = 1 ] && cut -c1-1500 "dbg_$PART.txt" | tail -150
             if [ "$END" = CRASHED ] && [ "$DBG" = 0 ]; then
               sleep 25

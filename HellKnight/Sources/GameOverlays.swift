@@ -319,6 +319,11 @@ extension GameScene {
 
     func showPause() {
         guard state == .playing else { return }
+        // A room that is still loading has to finish first, or it would stop behind the dark.
+        if veiled {
+            pauseOwed = true
+            return
+        }
         state = .paused
         Audio.shared.ducked = true
         controls.reset()

@@ -50,7 +50,7 @@ struct Look {
 
     private static let realms: [Look] = [
         // Cinder Halls: charcoal stone, orange fire, dark iron.
-        Look(sun: UIColor(hex: 0xe6e2ea), sunPower: 3900, torchPower: 1.35, torchWhite: 0.12,
+        Look(sun: UIColor(hex: 0xe6e2ea), sunPower: 4680, torchPower: 1.35, torchWhite: 0.12,
              rim: UIColor(hex: 0xff9a62), rimPower: 2600, lamp: UIColor(hex: 0xffe4c8), lampPower: 62000,
              sky: 0x3a3a46, horizon: 0x8a4a2a, window: 0xffd8b0, skyPower: 0.75,
              tint: SIMD4(1.02, 1.0, 0.98, 1.06), bloomFrom: 0.9, bloom: 0.7, vignette: 0.32, contrast: 0.24,

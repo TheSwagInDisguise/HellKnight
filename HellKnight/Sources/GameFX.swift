@@ -72,7 +72,7 @@ extension GameScene {
             s.color = edge ? Paint.mix(color, .white, 0.6) : color
             s.colorBlendFactor = 1
             s.blendMode = .add
-            s.alpha = edge ? 1 : (finisher ? 0.85 : 0.6)
+            s.alpha = edge ? 1 : (finisher ? 0.95 : 0.8)
             s.zPosition = 9
             world.addChild(s)
             stage?.flat(s, raise: edge ? 34 : 0)

@@ -45,7 +45,7 @@ final class GameViewController: UIViewController {
             s.stats.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
             s.stats.textColor = UIColor(white: 1, alpha: 0.6)
             s.stats.textAlignment = .center
-            s.stats.frame = CGRect(x: view.bounds.midX - 140, y: view.bounds.maxY - 24, width: 280, height: 16)
+            s.stats.frame = CGRect(x: view.bounds.midX - 240, y: view.bounds.maxY - 24, width: 480, height: 16)
             s.stats.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
             s.view.addSubview(s.stats)
         } else if !RenderMode.is3D, let s = Stage3D.shared {

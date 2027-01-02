@@ -702,6 +702,10 @@ final class RunState: Codable {
     var escapeTime: Double = 0
     var daily = 0
     var flawless = 0
+    /// Soul Shards from earlier descents of this run, already paid into the Sanctum. Optional, so older saves still load.
+    var paid: Int?
+    /// What the player sees: everything this run has earned, paid in or not.
+    var soulsEarned: Int { (paid ?? 0) + souls }
 
     init(weapon: WeaponKind, trial: Trial? = nil) {
         let meta = Meta.shared

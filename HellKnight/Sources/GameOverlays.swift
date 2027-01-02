@@ -334,7 +334,7 @@ extension GameScene {
         panel.zPosition = 1
         o.addChild(panel)
 
-        let head = makeLabel("\(runData.arms.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.souls)  ·  Revives \(runData.revives)", size: 14, color: Ink.bone, font: Font.medium)
+        let head = makeLabel("\(runData.arms.name)  ·  Damage x\(String(format: "%.2f", runData.damageMult))  ·  Souls \(runData.soulsEarned)  ·  Revives \(runData.revives)", size: 14, color: Ink.bone, font: Font.medium)
         head.position = CGPoint(x: 0, y: ph / 2 - 22)
         head.zPosition = 2
         panel.addChild(head)
@@ -492,12 +492,12 @@ extension GameScene {
         s.position = CGPoint(x: 0, y: ph / 2 - 102)
         s.zPosition = 2
         o.addChild(s)
-        let stats = makeLabel("Time \(RunRecord.clock(runData.time))   ·   Foes slain \(runData.kills)   ·   Soul Shards earned \(runData.souls)   ·   Total \(Meta.shared.data.souls)",
+        let stats = makeLabel("Time \(RunRecord.clock(runData.time))   ·   Foes slain \(runData.kills)   ·   Soul Shards earned \(runData.soulsEarned)   ·   Total \(Meta.shared.data.souls)",
                               size: 14, color: UIColor(hex: 0xb79cff), font: Font.bold)
         stats.position = CGPoint(x: 0, y: ph / 2 - 136)
         stats.zPosition = 2
         o.addChild(stats)
-        let tipText = won ? "Go on with everything you carry against far stronger foes, or rest. The escape is yours either way."
+        let tipText = won ? "Your Soul Shards are safe in the Sanctum. Go on against far stronger foes, or rest."
             : runData.daily > 0 ? "Daily Descent score \(runData.score(won: won))   ·   Best today \(Meta.shared.data.daily.best)"
             : runData.heat > 0
             ? "Heat \(runData.heat) Vows multiplied your Soul Shards by \(String(format: "%.2f", Meta.heatMult(runData.heat)))x."

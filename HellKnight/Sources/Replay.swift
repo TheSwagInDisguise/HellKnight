@@ -93,6 +93,8 @@ extension RunState {
     /// Past the last throne lies the first gate again, and everything behind it has grown.
     func deeper() {
         banked = true
+        // `souls` holds only what is still to be paid in, or the end of the next descent would pay these twice.
+        paid = soulsEarned
         souls = 0
         lap += 1
         depth = 0

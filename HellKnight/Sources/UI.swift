@@ -579,7 +579,7 @@ final class HUD: SKNode {
             for (i, n) in castNode.children.enumerated() { n.alpha = i < p.castCharges ? 1 : 0.2 }
         }
         goldLabel.text = "\(run.gold)"
-        soulLabel.text = "\(run.souls)"
+        soulLabel.text = "\(run.soulsEarned)"
         if let b = boss, b.alive, let title = b.barName {
             bossNode.isHidden = false
             roomLabel.isHidden = true

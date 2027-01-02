@@ -10,7 +10,13 @@ enum Tex {
     /// all made the game heavier with every descent.
     static func forget() { cache = [:] }
     static var weight: String {
-        "\(cache.count) pictures, \(Int(cache.values.reduce(0) { $0 + $1.size().width * $1.size().height * renderScale * renderScale * 4 } / 1_048_576)) MB"
+        var points: CGFloat = 0
+        for t in cache.values {
+            let s = t.size()
+            points += s.width * s.height
+        }
+        let bytes: CGFloat = points * renderScale * renderScale * 4
+        return "\(cache.count) pictures, \(Int(bytes / 1_048_576)) MB"
     }
 
     /// Screen width of one 128-unit ground segment of wall, its vertical rise, and wall height.

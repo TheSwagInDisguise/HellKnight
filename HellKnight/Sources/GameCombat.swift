@@ -387,7 +387,7 @@ extension GameScene {
         flashLight(at: e.position, radius: crit ? 260 : 170, color: crit ? Patron.umbral.color : UIColor(hex: 0xffd8b0), alpha: 0.5, duration: 0.15)
         damageNumber(amount, at: e.position, height: e.bodyHeight * 0.8, color: color, crit: crit)
         splat(at: e.position, size: crit ? 40 : 26, color: Ink.black, alpha: 0.55, fade: 1.2)
-        impact(on: e, heavy: crit || amount >= 30, color: color == .white ? slotColor(.attack) : color)
+        impact(on: e, heavy: crit || amount >= 30 * runData.damageMult, color: color == .white ? slotColor(.attack) : color)
         if e.hp <= 0 {
             killEnemy(e)
         } else {

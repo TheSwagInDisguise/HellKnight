@@ -78,37 +78,42 @@ final class Sparks {
         guard Sparks.sheets.count == 2 else { return nil }
         let room = BoundingBox(min: SIMD3(-40, -20, -40), max: SIMD3(40, 20, 40))
         do {
-            for i in 0..<2 {
-                var d = LowLevelMesh.Descriptor()
-                d.vertexCapacity = most * 4
-                d.indexCapacity = most * 6
-                d.indexType = .uint32
-                d.vertexAttributes = [.init(semantic: .position, format: .float3, offset: 0), .init(semantic: .uv0, format: .float2, offset: 16)]
-                d.vertexLayouts = [.init(bufferIndex: 0, bufferStride: MemoryLayout<Corner>.stride)]
-                let m = try LowLevelMesh(descriptor: d)
-                m.withUnsafeMutableIndices { raw in
-                    let ix = raw.bindMemory(to: UInt32.self)
-                    for q in 0..<most {
-                        for (k, o) in [0, 1, 2, 0, 2, 3].enumerated() { ix[q * 6 + k] = UInt32(q * 4 + o) }
-                    }
-                }
-                m.withUnsafeMutableBytes(bufferIndex: 0) { raw in
-                    for k in 0..<raw.count { raw[k] = 0 }
-                }
-                // All quads are always drawn; the unused ones have no size. The mesh itself never changes shape.
-                m.parts.replaceAll([LowLevelMesh.Part(indexOffset: 0, indexCount: most * 6, topology: .triangle, materialIndex: 0, bounds: room)])
-                var mat = Paint.sheet(Sparks.sheets[i], add: i == 0)
-                mat.faceCulling = .none
-                let e = ModelEntity(mesh: try MeshResource(from: m), materials: [mat])
-                e.components.set(DynamicLightShadowComponent(castsShadow: false))
-                root.addChild(e)
-                mesh.append(m)
-            }
+            // The game runs on the main thread; these meshes insist on being told so.
+            try MainActor.assumeIsolated { try build(room) }
         } catch {
             NSLog("CHECK no particles: %@", "\(error)")
             return nil
         }
         bits.reserveCapacity(most * 2)
+    }
+
+    @MainActor private func build(_ room: BoundingBox) throws {
+        for i in 0..<2 {
+            var d = LowLevelMesh.Descriptor()
+            d.vertexCapacity = most * 4
+            d.indexCapacity = most * 6
+            d.indexType = .uint32
+            d.vertexAttributes = [.init(semantic: .position, format: .float3, offset: 0), .init(semantic: .uv0, format: .float2, offset: 16)]
+            d.vertexLayouts = [.init(bufferIndex: 0, bufferStride: MemoryLayout<Corner>.stride)]
+            let m = try LowLevelMesh(descriptor: d)
+            m.withUnsafeMutableIndices { raw in
+                let ix = raw.bindMemory(to: UInt32.self)
+                for q in 0..<most {
+                    for (k, o) in [0, 1, 2, 0, 2, 3].enumerated() { ix[q * 6 + k] = UInt32(q * 4 + o) }
+                }
+            }
+            m.withUnsafeMutableBytes(bufferIndex: 0) { raw in
+                for k in 0..<raw.count { raw[k] = 0 }
+            }
+            // All quads are always drawn; the unused ones have no size. The mesh itself never changes shape.
+            m.parts.replaceAll([LowLevelMesh.Part(indexOffset: 0, indexCount: most * 6, topology: .triangle, materialIndex: 0, bounds: room)])
+            var mat = Paint.sheet(Sparks.sheets[i], add: i == 0)
+            mat.faceCulling = .none
+            let e = ModelEntity(mesh: try MeshResource(from: m), materials: [mat])
+            e.components.set(DynamicLightShadowComponent(castsShadow: false))
+            root.addChild(e)
+            mesh.append(m)
+        }
     }
 
     /// `push` is a direction on the ground that the bits favour; zero sends them all round.
@@ -147,6 +152,10 @@ final class Sparks {
     }
 
     func step(_ dt: Float, right: SIMD3<Float>, up: SIMD3<Float>, toEye: SIMD3<Float>) {
+        MainActor.assumeIsolated { move(dt, right: right, up: up, toEye: toEye) }
+    }
+
+    @MainActor private func move(_ dt: Float, right: SIMD3<Float>, up: SIMD3<Float>, toEye: SIMD3<Float>) {
         guard !bits.isEmpty || shown[0] > 0 || shown[1] > 0 else { return }
         for i in bits.indices {
             bits[i].age += dt

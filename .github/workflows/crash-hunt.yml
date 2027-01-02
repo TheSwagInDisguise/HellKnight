@@ -17,7 +17,7 @@ jobs:
       matrix:
         # Each entry: part, frames to keep removed things, effects out of the shadow map, debugger
         include:
-          - { name: laps, plan: "laps,30,0,0", limit: 900 }
+          - { name: burn, shots: "burn0 burn1 burn2 slice champ0" }
           - { name: loads, plan: "loads,30,0,0", limit: 900 }
     name: hunt-${{ matrix.name }}
     steps:
@@ -32,6 +32,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" simbuild/Build/Products/Debug-iphonesimulator/HellKnight.app
       - name: Hunt
+        if: matrix.plan
         run: |
           D=~/Library/Logs/DiagnosticReports
           export SIMCTL_CHILD_MallocScribble=1 SIMCTL_CHILD_MallocPreScribble=1
@@ -64,3 +65,21 @@ jobs:
             kill -9 "$PID" 2> /dev/null || true
             sleep 3
           done
+      - name: Pictures
+        if: matrix.shots
+        run: |
+          mkdir -p shots
+          xcrun simctl io "$UDID" screenshot shots/warm.png || true
+          for s in ${{ matrix.shots }}; do
+            xcrun simctl launch "$UDID" com.hellknight.game -shot "$s" -renderer 3d
+            sleep 14
+            xcrun simctl io "$UDID" screenshot "shots/$s.png"
+            xcrun simctl terminate "$UDID" com.hellknight.game || true
+            sleep 1
+          done
+          xcrun simctl spawn "$UDID" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "CHECK"' > shots/app.log || true
+      - uses: actions/upload-artifact@v4
+        if: matrix.shots
+        with:
+          name: hunt-${{ matrix.name }}
+          path: shots

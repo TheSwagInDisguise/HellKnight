@@ -118,6 +118,9 @@ enum ShotMode {
             case "rest":
                 run.room = 2
                 run.nextReward = .rest
+            case "burn0", "burn1", "burn2":
+                run.depth = shot == "burn1" ? 1 : (shot == "burn2" ? 2 : 0)
+                run.room = 1
             case "altar":
                 run.depth = 1
                 run.room = 2
@@ -136,12 +139,32 @@ enum ShotMode {
 
 extension GameScene {
     /// Shots that always use the same hall, so pictures can be compared side by side.
-    var sameHall: Bool { ["slice", "empty", "fight"].contains { shot?.hasPrefix($0) == true } }
+    var sameHall: Bool { ["slice", "empty", "fight", "burn"].contains { shot?.hasPrefix($0) == true } }
+
+    /// Who a shot brings in, so their models are loaded with the room as they are in play. Without this they never burn away.
+    var shotFoes: [EnemyKind] {
+        guard let s = shot else { return [] }
+        if s == "slice" { return [.imp] }
+        if s.hasPrefix("champ") { return [.champion] }
+        if s.hasPrefix("fight") { return [.imp, .brute, .archer, .wisp, .priest] }
+        if s.hasPrefix("burn") { return GameScene.burnt }
+        return []
+    }
+    /// Side by side in the burn shots, each further gone than the last.
+    static let burnt: [EnemyKind] = [.imp, .archer, .brute, .priest, .boss]
 
     func setupShotRoom() {
         let b = room.bounds
         let c = CGPoint(x: b.midX, y: b.midY)
         if shot?.hasPrefix("empty") == true { return }
+        if shot?.hasPrefix("burn") == true {
+            for (i, k) in GameScene.burnt.enumerated() {
+                finishSpawn(k, at: player.position + CGPoint(angle: CGFloat(i) * 0.62 - 0.45, length: 190))
+                enemies.last?.stun = 100
+                if let e = enemies.last { stage?.hold(e, burnt: 0.1 + 0.13 * Float(i)) }
+            }
+            return
+        }
         if shot?.hasPrefix("fight") == true {       // nobody moves but the knight, so only the graphics can differ
             let set: [(EnemyKind, CGFloat, CGFloat)] = [(.imp, 90, 60), (.brute, 190, 30), (.archer, -170, 110), (.wisp, 40, 190), (.priest, -60, 210)]
             for (k, x, y) in set {

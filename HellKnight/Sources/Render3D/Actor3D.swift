@@ -210,6 +210,8 @@ final class Actor3D {
     private var gone: Float = 0
     private var coming: Float = 0
     private var burning = false
+    /// Keeps a body part burnt, for pictures.
+    var held: Float?
 
     /// The body draws itself together as it appears. It can hurt and be hurt from the first frame, so this is quick.
     func arrive() { if ash != nil { coming = 0.35; gone = 1 } }
@@ -222,6 +224,7 @@ final class Actor3D {
             coming = max(0, coming - dt)
             gone = coming / 0.35
         }
+        if let h = held { gone = h }
         guard let a = ash, burning != (gone > 0.002) else { return }
         burning.toggle()
         if burning {

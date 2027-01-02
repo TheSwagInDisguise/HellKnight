@@ -458,6 +458,8 @@ final class Stage3D {
         actors[ObjectIdentifier(p)] = a
     }
 
+    func hold(_ e: Enemy, burnt: Float) { actors[ObjectIdentifier(e)]?.held = burnt }
+
     func addEnemy(_ e: Enemy) {
         for case let s as SKSpriteNode in e.children where s !== e.shadowNode { flat(s) }
         let look = Stage3D.look(e)
